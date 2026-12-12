@@ -100,8 +100,9 @@ their last four characters). Each provider bills you directly; the chat shows to
 ### Claude Code as the lead, signed in as you
 
 With the coding agents installed, pick **Claude Code (your sign-in)** as the chat's model. The whole chat then runs
-through Claude Code signed in with your own Claude account, so your plan applies (instead of API billing). See
-[agents](agents.md).
+through Claude Code signed in with your own Claude account, so your plan applies (instead of API billing). Pick
+its model in the box next to it (for example `claude-opus-5` or `claude-opus-5-5`; `opus` means Claude Code's
+newest Opus). See [agents](agents.md).
 
 ## When a model declines
 

@@ -463,9 +463,9 @@ function RetryPicker({ flagged, providers, onRetry }: { flagged: string; provide
       <div className="small"><b>Continue with another model</b> <span className="muted">(it picks up from the last step; you choose, nothing switches by itself)</span></div>
       <div className="row wrap mt" style={{ gap: 6 }}>
         {cc && !fromCC && (
-          <button className="btn primary sm" disabled={busy} onClick={() => go(cc.id, "opus")}
+          <button className="btn primary sm" disabled={busy} onClick={() => go(cc.id, "claude-opus-5-5")}
             title="Claude Code in the agents container, signed in as you: your Claude plan, where your Cyber Verification Program status applies">
-            Claude Code, signed in as you (Opus)
+            Claude Code, signed in as you (Opus 5.5)
           </button>
         )}
         <ModelPicker value={pick} providers={usable} onChange={(p) => setPick({ ...pick, ...p })} />
@@ -584,7 +584,7 @@ function ModelPicker({ value, providers, onChange }: { value: any; providers: an
   // Changing the provider picks its default model at once, so the change is saved and the chat really switches
   // (with an empty model nothing was saved and the chat silently stayed on the old provider).
   const pickProvider = async (provider: string) => {
-    let model = provider === "anthropic" ? "claude-opus-5-5" : provider === "claude-code" ? "opus" : "";
+    let model = provider === "anthropic" || provider === "claude-code" ? "claude-opus-5-5" : "";
     if (!model) {
       const r = await api(`/models?provider=${provider}`).catch(() => ({ models: [] }));
       model = r.models?.[0] || "";

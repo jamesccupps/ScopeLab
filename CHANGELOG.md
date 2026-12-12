@@ -6,6 +6,8 @@
   hand-offs (Claude Code with your sign-in, on its default model or on Opus 5.5, Opus 5 or Sonnet 5.5; an API
   model; a local model). The console sends every hand-off to the pick; if it isn't ready, nothing is handed off.
   Opus 5 joins the API models for helpers and quick questions.
+- **Claude Code as the lead: pick the exact model** (Opus 5.5, Opus 5, Sonnet 5.5, Haiku 5.5), not only Claude
+  Code's newest Opus, Sonnet or Haiku. New Claude Code chats start on Opus 5.5.
 - `SCOPELAB_HELPER_MODEL` and `SCOPELAB_QUICK_MODEL` in `.env` now reach the console (the default helper and the
   quick-question model).
 - The README, the website and the model guide say where to get unrestricted models: the *Local models* page or Jan.

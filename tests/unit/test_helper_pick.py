@@ -98,3 +98,12 @@ def test_default_helper_setting(monkeypatch):
     assert team.default_helper(READY) == "agent:claude-code"
     monkeypatch.setenv("SCOPELAB_HELPER_MODEL", "")
     assert team.default_helper(READY) == "agent:claude-code"
+
+
+def test_claude_code_lead_offers_exact_models():
+    import providers
+    models = asyncio.run(providers.list_models("claude-code"))
+    # exact versions first (what the user picks between), Claude Code's own short names still there for older chats
+    assert models[:4] == ["claude-opus-5-5", "claude-opus-5", "claude-sonnet-5-5", "claude-haiku-5-5"]
+    assert {"opus", "sonnet", "haiku"} <= set(models)
+    assert set(team.CLAUDE_CODE_MODELS) <= set(models)  # the Helper menu's Claude Code models work as a lead too

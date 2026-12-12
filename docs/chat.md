@@ -109,6 +109,10 @@ With the coding agents installed and Claude Code signed in, pick **Claude Code (
 through Claude Code with your own Claude account. Its session carries on between turns; turns other models had in
 the chat are passed to it as a transcript.
 
+The model box next to it picks Claude Code's model: `claude-opus-5-5`, `claude-opus-5`, `claude-sonnet-5-5` or
+`claude-haiku-5-5` for that exact version, or `opus`, `sonnet` and `haiku` for Claude Code's newest of each. You can
+also type any other model name your plan has. Changing it mid-chat carries on in the same session.
+
 ## Hand-offs to chats that aren't connected
 
 For a second opinion from somewhere else (a web chat, a colleague): ask for a **hand-off** ("make a hand-off asking

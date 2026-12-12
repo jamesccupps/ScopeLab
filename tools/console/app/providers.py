@@ -42,9 +42,11 @@ PROVIDERS: dict[str, dict] = {
     "ollama": {"label": "Local (Ollama)", "kind": "openai", "needs_key": False,
                "base": os.environ.get("SCOPELAB_OLLAMA_URL", "http://host.docker.internal:11434/v1"), "local": True},
     # Claude Code in the agents container as the chat's lead, signed in as the user (their Claude plan and its CVP),
-    # or on the Anthropic key when no sign-in is saved. Models are Claude Code's own names.
+    # or on the Anthropic key when no sign-in is saved. Full model names pick the version; Claude Code's short names
+    # (opus, sonnet, haiku) mean its newest of each. Any other name your plan has can be typed in.
     "claude-code": {"label": "Claude Code (your sign-in)", "kind": "claude-code", "needs_key": False,
-                    "default_models": ["opus", "sonnet", "haiku"]},
+                    "default_models": ["claude-opus-5-5", "claude-opus-5", "claude-sonnet-5-5", "claude-haiku-5-5",
+                                       "opus", "sonnet", "haiku"]},
 }
 
 # Any provider's address can be overridden (a proxy, or a stand-in model in tests): SCOPELAB_<PROVIDER>_URL.
