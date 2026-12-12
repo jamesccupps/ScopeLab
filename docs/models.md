@@ -14,7 +14,8 @@ and three picks that fit it, each downloadable with one click:
   tool use, code and writing.
 - **Unrestricted**: the same kind of model with its refusals removed by a community maker ("abliterated" or
   "uncensored"). It answers things the original declines. Use it for your own authorized work: the lab's scope
-  check, firewall and audit log apply to every tool it calls, exactly as for any other model.
+  check, firewall and audit log apply to every tool it calls, exactly as for any other model. You can also get
+  unrestricted models through Jan ([below](#jan-instead-of-ollama)).
 - **Security-tuned**: trained further on security material (exploits, CVEs, threat intelligence, tool output).
   Better with security vocabulary and steps; usually weaker at general tasks than the everyday pick.
 
@@ -82,6 +83,12 @@ In **Chat**, pick **Local (Ollama)** and the model. A few things help local mode
 each model's context size. Jan's server ends every request after its **Request timeout** (600 seconds by default):
 for slow models, stop the server, raise it (e.g. 3600) and start it again. The console notices a reply that was cut
 off, tells you, and lets the model carry on from where it got to.
+
+To get a model in Jan, paste its Hugging Face name into the search bar on Jan's **Hub** page and download the size
+you want, or click **Use this model > Jan** on the model's Hugging Face page. That includes unrestricted models: every
+unrestricted and security-tuned pick above is on Hugging Face (the *Local models* page links each one's page), for
+example `huihui-ai/Huihui-Qwen3.8-27B-abliterated-GGUF` or `HauhauCS/Gemma4-12B-QAT-Uncensored-HauhauCS-Balanced`.
+All of these are GGUF files, which is what Jan runs.
 
 ## Cloud models
 

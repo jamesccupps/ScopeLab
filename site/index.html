@@ -65,6 +65,7 @@ h2 { font-size: 28px; margin: 0 0 18px; }
 .card { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 18px 20px; }
 .card h3 { margin: 0 0 6px; font-size: 17px; }
 .card p { margin: 0; color: var(--dim); font-size: 15px; }
+.card code { overflow-wrap: anywhere; }
 .gallery { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 22px; }
 .gallery figure { margin: 0; }
 .gallery figcaption { color: var(--dim); font-size: 14px; margin-top: 8px; }
@@ -96,7 +97,7 @@ footer { color: var(--dim); font-size: 14px; padding: 48px 0 40px; text-align: c
     <a class="btn ghost" href="https://github.com/jamesccupps/ScopeLab/blob/main/docs/install-linux.md">Install on Linux</a>
     <a class="btn ghost" href="https://github.com/jamesccupps/ScopeLab">Source on GitHub</a>
   </div>
-  <p class="meta">Free and open source (MIT) · Windows 10/11 or Linux · local models on your graphics card, or cloud models with your own keys</p>
+  <p class="meta">Free and open source (MIT) · Windows 10/11 or Linux · local models on your graphics card (<a href="#unrestricted">unrestricted ones too</a>), or cloud models with your own keys</p>
 </header>
 
 <main class="wrap">
@@ -123,6 +124,16 @@ footer { color: var(--dim); font-size: 14px; padding: 48px 0 40px; text-align: c
       <figure><img width="1400" height="900" class="shot" src="images/targets.png" alt="The Targets page: the devices and networks the tools may touch" loading="lazy"><figcaption><b>Your scope:</b> the tools only touch what's listed here. Models can ask for more; you approve or deny.</figcaption></figure>
     </div>
     <p class="note">Cloud models work too: Claude, Gemini, OpenAI, OpenRouter, xAI, DeepSeek, Mistral and Groq with your own keys, and Claude Code, Gemini CLI or Antigravity CLI signed in with your own accounts. A strong lead model can hand legwork to local models and coding agents.</p>
+  </section>
+
+  <section id="unrestricted">
+    <h2>Unrestricted models, if you want them</h2>
+    <p>Community builds of open models have their refusals removed ("abliterated" or "uncensored"), so they answer what the originals decline. ScopeLab runs them like any other model. There are two ways to get one:</p>
+    <div class="grid">
+      <div class="card"><h3>In ScopeLab</h3><p>The Local models page picks one that fits your graphics card (Gemma 4 Uncensored or Qwen abliterated, by size) and downloads it through Ollama with one click. <b>Another model</b> takes any GGUF on Hugging Face.</p></div>
+      <div class="card"><h3>Through Jan</h3><p>In <a href="https://jan.ai">Jan</a>, paste the model's Hugging Face name into the Hub's search bar (for example <code>huihui-ai/Huihui-Qwen3.8-27B-abliterated-GGUF</code>) and download it. Turn on Jan's Local API Server, then pick <b>Local (Jan)</b> in a chat. <a href="https://github.com/jamesccupps/ScopeLab/blob/main/docs/models.md#jan-instead-of-ollama">Setting up Jan</a></p></div>
+    </div>
+    <p class="note">They get the same tools, scope check, firewall and audit log as every other model. Use them for your own authorized work: the scope still decides what the tools may touch.</p>
   </section>
 
   <section>

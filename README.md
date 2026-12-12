@@ -51,7 +51,8 @@ without one, use a cloud model with your own API key.
   request and output a click away. Findings, assets and evidence are recorded as it goes.
 - **Local models, picked for your hardware.** The installer and the *Local models* page read your graphics card and
   recommend three models that fit it: an everyday one, an unrestricted one (refusals removed by its maker) and a
-  security-tuned one. One click downloads any of them. [More](docs/models.md)
+  security-tuned one. One click downloads any of them. Jan's models work too. [More](docs/models.md) ·
+  [Unrestricted models](#unrestricted-models)
 - **Cloud models too:** Claude, Gemini, OpenAI, OpenRouter, xAI, DeepSeek, Mistral and Groq with your own keys
   (stored encrypted), and Claude Code, Gemini CLI or Antigravity CLI signed in with your own accounts.
 - **Models working together.** A strong lead model can hand legwork to local models or to coding agents; a small
@@ -71,6 +72,23 @@ without one, use a cloud model with your own API key.
   picks up where another stopped. Export a report when you're done.
 - **A record of everything.** Every tool call, refusal and result goes into a hash-chained audit log; every file gets
   its SHA-256 when it arrives.
+
+## Unrestricted models
+
+Want a model that won't refuse? Community builds of open models have their refusals removed ("abliterated" or
+"uncensored"), so they answer what the originals decline. ScopeLab runs them like any other model. There are two
+ways to get one:
+
+- **In ScopeLab:** the *Local models* page picks one that fits your graphics card (Gemma 4 Uncensored or Qwen
+  abliterated, by size) and downloads it through Ollama with one click. **Another model** at the bottom of the page
+  takes any GGUF on Hugging Face (`hf.co/<user>/<repo>:<quant>`).
+- **Through [Jan](https://jan.ai):** paste the model's Hugging Face name into the search bar on Jan's **Hub** page
+  (for example `huihui-ai/Huihui-Qwen3.8-27B-abliterated-GGUF`) and download it, or click **Use this model > Jan**
+  on its Hugging Face page. Then turn on Jan's **Local API Server** and pick **Local (Jan)** in a chat.
+  [Setting up Jan](docs/models.md#jan-instead-of-ollama)
+
+They get the same tools, scope check, firewall and audit log as every other model. Use them for your own authorized
+work: the scope still decides what the tools may touch. [Which one for your card](docs/models.md#the-picks-by-graphics-memory)
 
 ## How it keeps you (and others) safe
 
