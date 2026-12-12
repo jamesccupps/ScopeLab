@@ -116,6 +116,94 @@ async def tool_helpers() -> list[str]:
     return out
 
 
+# --- the helper a chat uses (the chat's Helper menu, or SCOPELAB_HELPER_MODEL) -----------------------------------
+# A helper is provider:model ("anthropic:claude-opus-5-5", "jan:...") or agent:<agent>, optionally with the agent's
+# model after "@" ("agent:claude-code@claude-opus-5"). The menu offers Claude Code with these models besides its own
+# default; any other model name works through SCOPELAB_HELPER_MODEL.
+CLAUDE_CODE_MODELS = ("claude-opus-5-5", "claude-opus-5", "claude-sonnet-5-5")
+CLAUDE_NAMES = {"claude-fable-5-2": "Fable 5.2", "claude-opus-5-5": "Opus 5.5", "claude-opus-5": "Opus 5",
+                "claude-sonnet-5-5": "Sonnet 5.5", "claude-haiku-5-5": "Haiku 5.5"}
+_AGENT_MODEL = re.compile(r"[A-Za-z0-9][A-Za-z0-9._\-\[\]]{0,79}")
+
+
+def split_helper(helper: str) -> tuple[str, str]:
+    """"agent:claude-code@claude-opus-5" -> ("agent:claude-code", "claude-opus-5"); anything else -> (helper, "")."""
+    if helper.startswith("agent:") and "@" in helper:
+        base, _, model = helper.partition("@")
+        return base, model
+    return helper, ""
+
+
+def valid_helper(helper: str) -> bool:
+    """A well-formed helper name ("" = the lead model picks). Whether it's ready is checked when the chat runs."""
+    if not helper:
+        return True
+    base, model = split_helper(helper)
+    prov, sep, name = base.partition(":")
+    if not sep or not name or len(base) > 240:
+        return False
+    if prov == "agent":
+        return name in AGENTS and (not model or bool(_AGENT_MODEL.fullmatch(model)))
+    return prov in PROVIDERS and prov != "claude-code"
+
+
+def helper_label(helper: str) -> str:
+    base, model = split_helper(helper)
+    prov, _, name = base.partition(":")
+    if prov == "agent":
+        agent = AGENTS.get(name, name)
+        return f"{agent} ({CLAUDE_NAMES.get(model, model)})" if model else agent
+    label = PROVIDERS.get(prov, {}).get("label", prov)
+    if PROVIDERS.get(prov, {}).get("local"):
+        where = re.sub(r"^.*[(](.*)[)].*$", r"\1", label)  # "Local (Jan)" -> "Jan"
+        return f"{name.split('/')[-1]} ({where})"
+    short = re.sub(r" *[(].*[)]", "", label)  # "Anthropic (Claude)" -> "Anthropic"
+    return f"{CLAUDE_NAMES.get(name, name)} ({short} API)"
+
+
+def helper_choices(bases: list[str]) -> list[dict]:
+    """The Helper menu: every ready helper, Claude Code once per model it's offered with."""
+    out: list[dict] = []
+    for b in bases:
+        prov = b.partition(":")[0]
+        kind = "agent" if prov == "agent" else ("local" if PROVIDERS.get(prov, {}).get("local") else "api")
+        out.append({"id": b, "label": helper_label(b) + (" (its default model)" if b == "agent:claude-code" else ""),
+                    "kind": kind})
+        if b == "agent:claude-code":
+            out += [{"id": f"{b}@{m}", "label": helper_label(f"{b}@{m}"), "kind": kind} for m in CLAUDE_CODE_MODELS]
+    return out
+
+
+def helper_mode(provider: str, sources: list[str]) -> str:
+    """Which helpers a chat's lead can use: "lean" (a local lead with tools through helpers: agents and API models),
+    "team" (a cloud lead with the Helpers source: agents and local models), or "" (none)."""
+    p = PROVIDERS.get(provider, {})
+    if p.get("local"):
+        return "lean" if VIA_HELPERS in sources else ""
+    return "team" if SOURCE in sources and p.get("kind") != "claude-code" else ""
+
+
+def helper_fits(helper: str, mode: str) -> bool:
+    """Whether a picked helper can work for this kind of lead (agents fit both; the lead holds the graphics card in
+    "lean", so no local helpers there; "team" hands work to local models and agents only)."""
+    prov = split_helper(helper)[0].partition(":")[0]
+    if not helper or not mode or prov == "agent":
+        return True
+    local = bool(PROVIDERS.get(prov, {}).get("local"))
+    return not local if mode == "lean" else local
+
+
+def pinned_helper(chat: dict, models: list[str]) -> tuple[str, str]:
+    """The helper the user picked for this chat, as (helper, problem). ("", "") when the lead model picks."""
+    helper = str(chat.get("helper") or "")
+    if not helper or not valid_helper(helper):
+        return "", ""
+    if split_helper(helper)[0] not in models:
+        return helper, (f"the helper you picked for this chat, {helper_label(helper)}, isn't ready (sign it in, add its "
+                        "key or start it), so no work can be handed off. Pick another in the chat's Helper menu.")
+    return helper, ""
+
+
 LEAN_NOTE = """
 
 ## Tools through helpers (this chat)
@@ -159,8 +247,8 @@ def lead_context(parent: dict) -> str:
 
 
 def default_helper(models: list[str]) -> str:
-    want = os.environ.get("SCOPELAB_HELPER_MODEL", "")
-    if want in models:
+    want = os.environ.get("SCOPELAB_HELPER_MODEL", "").strip()
+    if want and valid_helper(want) and split_helper(want)[0] in models:
         return want
     for pref in (r"^jan:.*Qwen3[._]8-27B", r"^jan:", r"^ollama:", r"^agent:"):
         for m in models:
@@ -169,8 +257,9 @@ def default_helper(models: list[str]) -> str:
     return models[0] if models else ""
 
 
-def tool_def(models: list[str], sources: list[str], lean: bool = False) -> dict:
-    default = default_helper(models)
+def tool_def(models: list[str], sources: list[str], lean: bool = False, pinned: str = "") -> dict:
+    """`pinned`: the helper the user picked for this chat (pinned_helper); every hand-off then goes to it."""
+    default = pinned or default_helper(models)
     if lean:
         description = (
             "Hand one piece of hands-on work to a helper, which does it with the lab tools (same scope check, firewall "
@@ -195,29 +284,32 @@ def tool_def(models: list[str], sources: list[str], lean: bool = False) -> dict:
             "to report. Check what helpers report before relying on it. Never hand a helper a step you declined or would "
             "decline: declines go to the user. Local helpers share this PC's one graphics card, so they run one at a "
             f"time. Default helper: {default or 'none available'}.")
-    return {
-        "name": TOOL,
-        "internal": True,
-        "description": description,
-        "schema": {
-            "type": "object",
-            "properties": {
-                "task": {"type": "string", "description": "The sub-task, complete and self-contained."},
-                "model": {"type": "string", "enum": models or [""], "description": f"Which helper (default {default})."},
-                "tools": {"type": "array", "items": {"type": "string", "enum": sources or ["findings"]},
-                          "description": ("Tool sources the helper may use (default: all of this chat's)." if lean else
-                                          "Tool sources the helper may use (default: the same as yours).")},
-                "max_steps": {"type": "integer", "minimum": 1, "maximum": MAX_STEPS,
-                              "description": (f"API-model helpers: most model steps (default {DEFAULT_STEPS})." if lean else
-                                              f"Local helpers: most model steps (default {DEFAULT_STEPS}).")},
-                "budget_usd": {"type": "number", "minimum": 0.1, "maximum": 20,
-                               "description": "agent:claude-code only: most it may spend on API calls (default 2)."},
-                "agent_model": {"type": "string", "description": "Agents only: a model name for the agent (default: its own)."},
-            },
-            "required": ["task"],
-            "additionalProperties": False,
+    if pinned:
+        description += (f" The user picked this chat's helper: {helper_label(pinned)}. Every hand-off goes to it, so "
+                        "leave `model` and `agent_model` out.")
+    schema = {
+        "type": "object",
+        "properties": {
+            "task": {"type": "string", "description": "The sub-task, complete and self-contained."},
+            "model": {"type": "string", "enum": models or [""], "description": f"Which helper (default {default})."},
+            "tools": {"type": "array", "items": {"type": "string", "enum": sources or ["findings"]},
+                      "description": ("Tool sources the helper may use (default: all of this chat's)." if lean else
+                                      "Tool sources the helper may use (default: the same as yours).")},
+            "max_steps": {"type": "integer", "minimum": 1, "maximum": MAX_STEPS,
+                          "description": (f"API-model helpers: most model steps (default {DEFAULT_STEPS})." if lean else
+                                          f"Local helpers: most model steps (default {DEFAULT_STEPS}).")},
+            "budget_usd": {"type": "number", "minimum": 0.1, "maximum": 20,
+                           "description": "agent:claude-code only: most it may spend on API calls (default 2)."},
+            "agent_model": {"type": "string", "description": "Agents only: a model name for the agent (default: its own)."},
         },
+        "required": ["task"],
+        "additionalProperties": False,
     }
+    if pinned:  # the console sends every hand-off to the pick (run_helper): a lead that names another still gets it done
+        ignored = f"Ignored: every hand-off in this chat goes to {helper_label(pinned)}, the user's pick."
+        schema["properties"]["model"] = {"type": "string", "description": ignored}
+        schema["properties"]["agent_model"] = {"type": "string", "description": ignored}
+    return {"name": TOOL, "internal": True, "description": description, "schema": schema}
 
 
 async def run_helper(parent: dict, args: dict, parent_run, models: list[str]) -> tuple[str, bool]:
@@ -227,11 +319,17 @@ async def run_helper(parent: dict, args: dict, parent_run, models: list[str]) ->
     task = str(args.get("task") or "").strip()
     if not task:
         return "Error: give the helper a task.", True
-    target = str(args.get("model") or "") or default_helper(models)
+    pinned, problem = pinned_helper(parent, models)
+    if problem:
+        return f"Error: {problem}", True
+    # The user's pick for this chat wins over the lead's choice, agent model included.
+    target, agent_model = split_helper(pinned or str(args.get("model") or "") or default_helper(models))
     if target not in models:
         return f"Error: no helper {target!r}. Available: {', '.join(models) or 'none (start Jan or Ollama)'}.", True
     provider, model = target.split(":", 1)
     if provider == "agent":
+        if pinned or (agent_model and not args.get("agent_model")):
+            args = {**args, "agent_model": agent_model}
         return await run_agent(parent, args, parent_run, model)
     brief = task  # what the lead wrote; the helper gets it with the user's request attached
     task += lead_context(parent)
@@ -474,7 +572,7 @@ ASK_TOOL = "team__ask"
 QUICK_PARALLEL = 6
 QUICK_FILE_CHARS = 200_000
 QUICK_TOTAL_CHARS = 600_000
-QUICK_DEFAULT = os.environ.get("SCOPELAB_QUICK_MODEL", "anthropic:claude-opus-5-5")
+QUICK_DEFAULT = os.environ.get("SCOPELAB_QUICK_MODEL", "").strip() or "anthropic:claude-opus-5-5"
 QUICK_SYSTEM = """You answer one self-contained question for the lead model of a ScopeLab chat: the user's own security
 research lab, working on the user's own devices and authorized targets. You only see this question (and any files
 attached to it); you have no tools. Answer briefly and exactly{limit}: copy numbers, versions, offsets, hashes and
@@ -488,7 +586,7 @@ async def quick_models() -> list[str]:
         if p.get("local") or p["kind"] not in ("anthropic", "openai") or not keys.get_key(pid):
             continue
         if p["kind"] == "anthropic":
-            out += [f"{pid}:{m}" for m in ("claude-opus-5-5", "claude-sonnet-5-5", "claude-haiku-5-5")]
+            out += [f"{pid}:{m}" for m in ("claude-opus-5-5", "claude-opus-5", "claude-sonnet-5-5", "claude-haiku-5-5")]
             continue
         try:
             out += [f"{pid}:{m}" for m in (await providers.list_models(pid))[:4]]

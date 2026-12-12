@@ -945,6 +945,7 @@ def build_app() -> Starlette:
         Route("/api/models", chat.models_list),
         Route("/api/chats", chat.chats_list), Route("/api/chats/new", chat.chat_create, methods=["POST"]),
         Route("/api/chats/{cid}", chat.chat_get), Route("/api/chats/{cid}/settings", chat.chat_settings, methods=["POST"]),
+        Route("/api/chats/{cid}/helpers", chat.chat_helpers),
         Route("/api/chats/{cid}/send", chat.chat_send, methods=["POST"]), Route("/api/chats/{cid}/stop", chat.chat_stop, methods=["POST"]), Route("/api/chats/{cid}/compact", chat.chat_compact, methods=["POST"]), Route("/api/chats/{cid}/delete", chat.chat_delete, methods=["POST"]), Route("/api/chats/{cid}/retry", chat.chat_retry, methods=["POST"]),
         Route("/api/chats/{cid}/events", chat.chat_events),
         Route("/api/compare", chat.compare_create, methods=["POST"]), Route("/api/groups/{grp}/send", chat.group_send, methods=["POST"]),

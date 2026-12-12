@@ -59,7 +59,8 @@ export default function Help() {
         <Section title="Chat tips">
           <p><b>Chips</b> under the message box choose the tools the model gets. Fewer chips leave more room in a local model's memory.</p>
           <p><b>Helpers</b>: a cloud lead can hand work to local models or coding agents; "Tools through helpers" lets a small
-            local lead plan while helpers run the tools.</p>
+            local lead plan while helpers run the tools. The <i>helper</i> menu in the chat header picks who does the hand-offs
+            (for example Claude Code on Opus 5, or Opus 5.5 through your API key); otherwise the model chooses.</p>
           <p><b>Workbench</b>: models write and run code there (Python, C, Node). Ask for a script, a parser, a chart.</p>
           <p><b>Flags and declines</b>: if a model refuses or its provider flags a request, the chat says why and you decide
             what's next (e.g. try another model). Nothing is re-routed by itself.</p>

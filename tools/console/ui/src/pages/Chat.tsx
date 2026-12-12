@@ -618,11 +618,46 @@ function ModelPicker({ value, providers, onChange }: { value: any; providers: an
   );
 }
 
+/* ---------- the chat's helper ---------- */
+
+const HELPER_GROUPS = [["agent", "Agents (your sign-in)"], ["api", "API models (your key)"], ["local", "Local models"], ["missing", "Not ready"]];
+
+/** Who gets this chat's hand-offs. With a pick, the console sends every hand-off to it (the model can't choose another);
+ *  "model picks" leaves it to the lead model. `saved` changes after each settings save, so the list follows the lead. */
+function HelperMenu({ chatId, saved, onPicked }: { chatId: string; saved: number; onPicked: () => void }) {
+  const toast = useToast();
+  const [info, setInfo] = useState<any>(null);
+  const refresh = useCallback(() => api(`/chats/${chatId}/helpers`).then(setInfo).catch(() => setInfo(null)), [chatId]);
+  useEffect(() => { refresh(); }, [refresh, saved]);
+  if (!info?.choices?.length) return null;
+  const pick = async (helper: string) => {
+    setInfo({ ...info, helper });
+    try { await api(`/chats/${chatId}/settings`, { body: { helper } }); } catch (e: any) { toast(e.message, "error"); }
+    refresh();
+    onPicked();
+  };
+  return (
+    <select className={`select helper-pick ${info.helper ? "on" : ""}`} value={info.helper} onChange={(e) => pick(e.target.value)}
+      title="Who does this chat's hand-offs. Pick one and every hand-off goes to it; otherwise the model chooses each time.">
+      <option value="">helper: model picks{info.default_label ? ` (default ${info.default_label})` : ""}</option>
+      {HELPER_GROUPS.map(([kind, label]) => {
+        const cs = info.choices.filter((c: any) => c.kind === kind);
+        return cs.length ? (
+          <optgroup key={kind} label={label}>
+            {cs.map((c: any) => <option key={c.id} value={c.id}>helper: {c.label}</option>)}
+          </optgroup>
+        ) : null;
+      })}
+    </select>
+  );
+}
+
 /* ---------- single chat ---------- */
 
 function SingleChat({ id, providers, onChanged }: { id: string; providers: any[]; onChanged: () => void }) {
   const toast = useToast();
   const { data, setData, live, load, follow, ctx } = useChat(id, onChanged);
+  const [saved, setSaved] = useState(0);
   const endRef = useRef<HTMLDivElement>(null);
   useEffect(() => { endRef.current?.scrollIntoView({ behavior: "smooth", block: "end" }); }, [data?.messages?.length, live?.text, live?.order?.length]);
   const savedIds = useMemo(() => {
@@ -637,6 +672,8 @@ function SingleChat({ id, providers, onChanged }: { id: string; providers: any[]
   if (!data) return <div className="muted" style={{ padding: 20 }}>Loading...</div>;
   const isLocal = !!providers.find((p) => p.id === data.chat.provider)?.local;
   const via = isLocal && data.chat.tools.includes(VIA);
+  const kind = providers.find((p) => p.id === data.chat.provider)?.kind;
+  const hasHelpers = via || (!isLocal && kind !== "claude-code" && data.chat.tools.includes("team"));
   const update = async (patch: any) => {
     const next = { ...data.chat, ...patch };
     setData({ ...data, chat: next });
@@ -644,7 +681,8 @@ function SingleChat({ id, providers, onChanged }: { id: string; providers: any[]
     try {
       await api(`/chats/${id}/settings`, { body: patch });
       localStorage.setItem(LAST, JSON.stringify({ provider: next.provider, model: next.model, effort: next.effort, tools: next.tools }));
-      if (patch.model) load();
+      setSaved((n) => n + 1);
+      if (patch.model || patch.tools || patch.provider) load();
     } catch (e: any) { toast(e.message, "error"); }
   };
   const send = async (text: string, files: any[]) => {
@@ -682,9 +720,11 @@ function SingleChat({ id, providers, onChanged }: { id: string; providers: any[]
                 onClick={() => update({ tools: via ? data.chat.tools.filter((x: string) => x !== VIA) : [...data.chat.tools, VIA] })}>
                 <Users size={11} /> Tools via helpers
               </button>
+              {via && <HelperMenu chatId={id} saved={saved} onPicked={load} />}
               {via && <span className="tiny muted chips-note">helpers get:</span>}
             </>
           )}
+          {hasHelpers && !via && <HelperMenu chatId={id} saved={saved} onPicked={load} />}
           {SOURCES.filter((s) => !(via && s.id === "team") && !site.off[s.id]).map((s) => (
             <button key={s.id} className={`chip ${data.chat.tools.includes(s.id) ? "on" : ""}`}
               onClick={() => update({ tools: data.chat.tools.includes(s.id) ? data.chat.tools.filter((x: string) => x !== s.id) : [...data.chat.tools, s.id] })}>{s.label}</button>

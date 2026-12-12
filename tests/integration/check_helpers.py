@@ -2,6 +2,7 @@
 import http.cookiejar
 import json
 import subprocess
+import urllib.error
 import urllib.request
 
 BASE = "http://127.0.0.1:3091/api"
@@ -125,6 +126,34 @@ check("API helper's decline came back flagged", len(res) >= 1 and "declined the 
 check("team__ask after it was blocked", len(res) >= 2 and res[1]["content"].startswith("Not run"))
 subs = [c for c in call("/chats")["chats"] if c.get("parent") == cid or str(c.get("title", "")).startswith(("↳", "Sub-task"))]
 print("     sub-chats:", [(c["title"][:50], c["model"]) for c in subs])
+
+# 6a. the chat's Helper menu: the user's pick gets every hand-off, whatever the lead asks for
+cid3 = call("/chats/new", {"provider": "jan", "model": "mock-local", "tools": ["findings", "web", "team", "via-helpers"]})["id"]
+menu = call(f"/chats/{cid3}/helpers")
+ids = [c["id"] for c in menu["choices"]]
+check("Helper menu offers Claude Code on Opus 5 and the API helper", "agent:claude-code@claude-opus-5" in ids and "groq:mock-helper" in ids)
+check("Helper menu has no local models for a local lead", not any(i.startswith(("jan:", "ollama:")) for i in ids))
+check("Helper menu starts on 'model picks', default Claude Code", menu["helper"] == "" and menu["default"] == "agent:claude-code")
+try:
+    call(f"/chats/{cid3}/settings", {"helper": "jan:mock-local"})
+    check("a local helper for a local lead is refused", False)
+except urllib.error.HTTPError as e:
+    check("a local helper for a local lead is refused", e.code == 400)
+call(f"/chats/{cid3}/settings", {"helper": "agent:claude-code@claude-opus-5"})
+check("the pick is saved", call(f"/chats/{cid3}/helpers")["helper"] == "agent:claude-code@claude-opus-5")
+m = turn(cid3, "LEANAPI")  # the lead asks for groq:mock-helper
+task = json.loads(sh("tail -1 /tmp/mock_agentd.jsonl"))
+check("the hand-off went to the pick, on its model", task.get("agent") == "claude-code" and task.get("model") == "claude-opus-5"
+      and "Say which project" in task["task"])
+evs = [x["content"].get("text", "") for x in call(f"/chats/{cid3}")["messages"] if x["role"] == "event"]
+check("the chat notes the pick", any("Helper for this chat: Claude Code (Opus 5)" in t for t in evs))
+call(f"/chats/{cid3}/settings", {"helper": "agent:antigravity"})  # not signed in here
+m = turn(cid3, "LEAN")
+check("a pick that isn't ready: nothing is handed off",
+      "No delegate tool offered" in last_text(m) and json.loads(sh("tail -1 /tmp/mock_agentd.jsonl")) == task)
+call(f"/chats/{cid3}/settings", {"helper": "groq:mock-helper"})
+call(f"/chats/{cid3}/settings", {"provider": "groq", "model": "mock-helper"})  # a cloud lead can't use API helpers
+check("switching to a cloud lead drops an API pick", call(f"/chats/{cid3}/helpers")["helper"] == "")
 
 # 6b. how long the Jan model thinks: medium unless the chat picks low or high (xhigh); stale levels mean medium
 def effort_sent(level):

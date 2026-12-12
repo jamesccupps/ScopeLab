@@ -72,7 +72,8 @@ In **Chat**, pick **Local (Ollama)** and the model. A few things help local mode
 - **Thinking level** (models that think before answering): *low* keeps each step short. On a mid-range card,
   *medium* or *high* thinking can take minutes per step.
 - **Tools through helpers** (chip for local models): the local model only plans, and helpers (a coding agent or an
-  API model) run the tools. Its memory then holds the conversation instead of tool descriptions.
+  API model) run the tools. Its memory then holds the conversation instead of tool descriptions. The chat's
+  **Helper** menu picks which one ([more](chat.md#helpers-models-working-together)).
 - **Long chats** are compacted by themselves: past 75% full, old tool outputs are trimmed (they stay as evidence)
   and older messages summarized. **Compact** in the chat header does it on demand.
 

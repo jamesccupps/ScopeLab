@@ -198,6 +198,8 @@ def db():
     if "agent_session" not in {r[1] for r in con.execute("PRAGMA table_info(chats)")}:
         con.execute("ALTER TABLE chats ADD COLUMN agent_session TEXT")  # Claude Code as lead: its session to resume
         con.execute("ALTER TABLE chats ADD COLUMN agent_upto INTEGER")  # ... and the last message it has seen
+    if "helper" not in {r[1] for r in con.execute("PRAGMA table_info(chats)")}:
+        con.execute("ALTER TABLE chats ADD COLUMN helper TEXT")  # the helper the user picked (team.split_helper); "" = the lead picks
     return con
 
 
@@ -513,17 +515,26 @@ async def run_chat(run: Run) -> None:
         lab = toolbridge.set_up(s for s in sources if s not in (team.SOURCE, toolbridge.VIA_HELPERS))
         tools, problems = ([], []) if lean else await toolbridge.gather_tools(lab)
         helpers: list[str] = []
+        pinned = ""
         if lean:
             helpers = await team.tool_helpers()
-            if helpers:
-                tools.append(team.tool_def(helpers, lab, lean=True))
+            pinned, problem = team.pinned_helper(chat, helpers)
+            if problem:  # the user's pick isn't ready: no hand-offs, never quietly another helper
+                problems.append("Tools through helpers: " + problem)
+                pinned, helpers = "", []
+            elif helpers:
+                tools.append(team.tool_def(helpers, lab, lean=True, pinned=pinned))
             else:
                 problems.append("Tools through helpers: no helper is ready (sign Claude Code in, or add an API key under "
                                 "Models & keys)")
         elif team.SOURCE in sources and not local and not chat.get("parent"):
             helpers = await team.helper_models()
-            if helpers:
-                tools.append(team.tool_def(helpers, lab))
+            pinned, problem = team.pinned_helper(chat, helpers)
+            if problem:  # the user's pick isn't ready: no hand-offs, never quietly another helper
+                problems.append("Helpers: " + problem)
+                pinned, helpers = "", []
+            elif helpers:
+                tools.append(team.tool_def(helpers, lab, pinned=pinned))
             else:
                 problems.append("Helpers: no local model is available (start Jan or Ollama)")
         quick: list[str] = []
@@ -547,7 +558,10 @@ async def run_chat(run: Run) -> None:
                               f"so this chat turned off: {', '.join(off)}. Turn them back on in the chat's tools with a "
                               "model that has a bigger window (Local models page).")
         system0 = chat["system"] + build_note(lab, lean=lean) + (team.LEAN_NOTE if lean else "")
-        if lean:
+        if lean and pinned:
+            await run.emit({"type": "notice", "text": "Tools through helpers: this model plans and hands the tool work to "
+                            f"{team.helper_label(pinned)}, the helper you picked."})
+        elif lean:
             await run.emit({"type": "notice", "text": "Tools through helpers: this model plans and hands the tool work to "
                             "helpers (" + ", ".join(h.split(":", 1)[1] for h in helpers[:3]) + ("..." if len(helpers) > 3 else "")
                             + ")." if helpers else "Tools through helpers is on, but no helper is ready."})
@@ -1003,12 +1017,47 @@ async def chat_settings(request: Request):
             provider, model, effort, tools = _check_settings(merged)
         except ValueError as e:
             return err(str(e))
+        helper = str(b["helper"] if "helper" in b else (chat["helper"] or "")).strip()
+        if not team.valid_helper(helper):
+            return err("Unknown helper.")
+        mode = team.helper_mode(provider, tools)
+        unfit = ""
+        if not team.helper_fits(helper, mode):
+            if "helper" in b:
+                return err(f"{team.helper_label(helper)} can't be the helper for this model.")
+            unfit, helper = helper, ""  # the lead changed: say so in the chat, don't keep a pick that can't work
         title = str(b.get("title") or chat["title"])[:120]
-        con.execute("UPDATE chats SET provider=?, model=?, effort=?, tools=?, title=?, updated=? WHERE id=?",
-                    (provider, model, effort, json.dumps(tools), title, store.now(), cid))
+        con.execute("UPDATE chats SET provider=?, model=?, effort=?, tools=?, title=?, helper=?, updated=? WHERE id=?",
+                    (provider, model, effort, json.dumps(tools), title, helper, store.now(), cid))
         if model != chat["model"]:
             _save(con, cid, "event", "neutral", {"kind": "model", "text": f"Switched to {model}"}, provider, model)
+        if helper != (chat["helper"] or ""):
+            said = (f"Helper for this chat: {team.helper_label(helper)}. Every hand-off goes to it." if helper else
+                    "Helper for this chat: the model picks"
+                    + (f" ({team.helper_label(unfit)} can't help {model})." if unfit else "."))
+            _save(con, cid, "event", "neutral", {"kind": "model", "text": said}, provider, model)
+            store.event(con, ACTOR, "chat", said, {"chat_id": cid, "helper": helper}, proj=chat["project"])
     return JSONResponse({"ok": True})
+
+
+async def chat_helpers(request: Request):
+    """The chat's Helper menu: the helpers ready now for this chat's kind of lead, the user's pick, and the default."""
+    cid = request.path_params["cid"]
+    with db() as con:
+        chat = con.execute("SELECT * FROM chats WHERE id=?", (cid,)).fetchone()
+    if not chat:
+        return err("No such chat.", 404)
+    mode = team.helper_mode(chat["provider"], json.loads(chat["tools"]))
+    if not mode:
+        return JSONResponse({"choices": [], "helper": chat["helper"] or "", "default": "", "default_label": ""})
+    bases = await (team.tool_helpers() if mode == "lean" else team.helper_models())
+    choices = team.helper_choices(bases)
+    picked = chat["helper"] or ""
+    if picked and picked not in {c["id"] for c in choices}:
+        choices.append({"id": picked, "label": team.helper_label(picked) + " (not ready)", "kind": "missing"})
+    default = team.default_helper(bases)
+    return JSONResponse({"choices": choices, "helper": picked, "default": default,
+                         "default_label": team.helper_label(default) if default else ""})
 
 
 async def chat_send(request: Request):

@@ -56,7 +56,8 @@ without one, use a cloud model with your own API key.
 - **Cloud models too:** Claude, Gemini, OpenAI, OpenRouter, xAI, DeepSeek, Mistral and Groq with your own keys
   (stored encrypted), and Claude Code, Gemini CLI or Antigravity CLI signed in with your own accounts.
 - **Models working together.** A strong lead model can hand legwork to local models or to coding agents; a small
-  local model can plan while helpers run the tools. Declines and flags always go to you, never quietly to another
+  local model can plan while helpers run the tools. Pick a chat's helper (say, Claude Code on Opus 5) or let the
+  lead choose. Declines and flags always go to you, never quietly to another
   model.
 - **Kali tools:** nmap, web probing and scanning (nuclei, nikto, ffuf), TLS checks, sqlmap, Exploit-DB search,
   capture analysis (tshark), firmware unpacking and triage (unblob, binwalk), a device shell (telnet/SSH), and a

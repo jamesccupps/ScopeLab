@@ -1,5 +1,15 @@
 # Changelog
 
+## Unreleased
+
+- **Helper menu**: chats with Helpers or Tools through helpers on get a menu in the header to pick who does the
+  hand-offs (Claude Code with your sign-in, on its default model or on Opus 5.5, Opus 5 or Sonnet 5.5; an API
+  model; a local model). The console sends every hand-off to the pick; if it isn't ready, nothing is handed off.
+  Opus 5 joins the API models for helpers and quick questions.
+- `SCOPELAB_HELPER_MODEL` and `SCOPELAB_QUICK_MODEL` in `.env` now reach the console (the default helper and the
+  quick-question model).
+- The README, the website and the model guide say where to get unrestricted models: the *Local models* page or Jan.
+
 ## 0.9.0 (2026-12-12, first public release)
 
 The first public version of ScopeLab: a security lab where AI models (local and cloud) use real tools, only against

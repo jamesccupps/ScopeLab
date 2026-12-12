@@ -159,6 +159,8 @@ button, input, select, textarea { font: inherit; color: inherit; }
 .model-combo-item.cur { color: var(--accent); }
 .model-combo-empty { padding: 6px 8px; font-size: 12px; color: var(--muted); max-width: 290px; white-space: normal; }
 .chips-note { align-self: center; white-space: nowrap; }
+.chips .helper-pick { width: auto; max-width: 320px; padding: 2px 8px; font-size: 12px; border-radius: 99px; color: var(--text-2); }
+.chips .helper-pick.on { border-color: var(--accent); color: var(--accent); }
 .seg { display: inline-flex; border: 1px solid var(--border-2); border-radius: 7px; overflow: hidden; }
 .seg button { border: 0; background: transparent; padding: 5px 10px; cursor: pointer; color: var(--text-2); }
 .seg button.on { background: var(--panel-3); color: var(--text); }
@@ -348,6 +350,7 @@ details.compacted > summary { cursor: pointer; display: flex; align-items: cente
   .chat-head .model-combo { width: 100%; }
   .chat-head .chips { flex-wrap: nowrap; overflow-x: auto; width: 100%; padding-bottom: 2px; }
   .chat-head .chip { white-space: nowrap; }
+  .chat-head .chips .helper-pick { width: auto !important; flex: none; }
   .chat-del { display: block; opacity: 0.55; }
   .chat-item > div { padding-right: 22px; }
   .ctx-meter { display: none; }

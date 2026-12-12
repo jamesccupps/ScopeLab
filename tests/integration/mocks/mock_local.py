@@ -136,7 +136,7 @@ class H(BaseHTTPRequestHandler):
             return say("RESULT: " + results[-1]["content"][:40000])
         if "team__delegate" not in tools:
             return say("No delegate tool offered.")
-        enum = tools["team__delegate"]["parameters"]["properties"]["model"]["enum"]
+        enum = tools["team__delegate"]["parameters"]["properties"]["model"].get("enum", [])  # none with a helper picked
         if word == "LEAN":
             if not results:
                 return call("team__delegate", {"task": "Scan the device at 192.0.2.50 and report open ports.", "model": "agent:claude-code"})

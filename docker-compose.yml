@@ -140,6 +140,9 @@ services:
       - SCOPELAB_OLLAMA_URL=${SCOPELAB_OLLAMA_URL:-http://host.docker.internal:11434/v1}
       # The context window Ollama gives models (OLLAMA_CONTEXT_LENGTH, set by the installer for this computer).
       - SCOPELAB_OLLAMA_CONTEXT=${SCOPELAB_OLLAMA_CONTEXT:-}
+      # Who gets hand-offs when a chat has no helper picked, and the model for quick questions (.env.example).
+      - SCOPELAB_HELPER_MODEL=${SCOPELAB_HELPER_MODEL:-}
+      - SCOPELAB_QUICK_MODEL=${SCOPELAB_QUICK_MODEL:-}
       # This folder's path on the computer, shown in the console and in tool replies.
       - SCOPELAB_HOST_DIR=${SCOPELAB_HOST_DIR:-}
       # Phone or laptop access over Tailscale (optional; docs/remote-access.md): the https address Tailscale Serve

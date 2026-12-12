@@ -84,6 +84,19 @@ keeps a local lead's memory free. They have no tools.
 helpers (agents with a sign-in, or API models with a key) run every tool step. Useful when a local model's memory is
 small or it's slow at tool use.
 
+**Picking the helper**: with either chip on, the chat header has a **Helper** menu. *Model picks* (the default) lets
+the lead model choose for each hand-off. Pick one and every hand-off in that chat goes to it; the console enforces
+it, so the lead can't send work elsewhere. For example:
+
+- **Claude Code (Opus 5)**: Claude Code signed in with your Claude account, on that model (your plan, not API
+  credits). **Claude Code (its default model)** leaves the model to Claude Code.
+- **Opus 5.5 (Anthropic API)**: through your API key, with the lab's tools (costs API credits).
+
+A local lead can pick agents and API models; a cloud lead, agents and local models. The chat notes each change. If
+the picked helper isn't ready (not signed in, no key, Jan not running), the chat says so and hands nothing off rather
+than using another one. For chats with no pick, `SCOPELAB_HELPER_MODEL` in `.env` sets the default (examples in
+`.env.example`; restart the lab afterwards).
+
 ## When a model declines, or a provider flags a request
 
 The chat shows it and says why in plain words, and the Timeline records it. Nothing is handed to another model by
