@@ -12,6 +12,7 @@ import os
 import pathlib
 import re
 import sqlite3
+import threading
 
 DB_PATH = pathlib.Path(os.environ.get("SCOPELAB_DB", "/data/findings.db"))
 WORKSPACE = pathlib.Path(os.environ.get("SCOPELAB_WORKSPACE", "/workspace"))
@@ -57,8 +58,24 @@ def now() -> str:
     return datetime.datetime.now(datetime.timezone.utc).isoformat(timespec="seconds")
 
 
+_INIT_LOCK = threading.Lock()
+_ready: set[str] = set()
+
+
 def db() -> sqlite3.Connection:
     DB_PATH.parent.mkdir(parents=True, exist_ok=True)
+    if str(DB_PATH) not in _ready:
+        # A brand-new database switches to WAL once, from one connection: several threads doing that at the same
+        # moment (parallel tool calls on a fresh lab) could get "database is locked" despite the timeout.
+        with _INIT_LOCK:
+            if str(DB_PATH) not in _ready:
+                first = sqlite3.connect(DB_PATH, timeout=15)
+                try:
+                    first.execute("PRAGMA journal_mode=WAL")
+                    first.executescript(SCHEMA)
+                finally:
+                    first.close()
+                _ready.add(str(DB_PATH))
     con = sqlite3.connect(DB_PATH, timeout=15)
     con.row_factory = sqlite3.Row
     con.execute("PRAGMA foreign_keys=ON")
