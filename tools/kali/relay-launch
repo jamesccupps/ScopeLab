@@ -1,0 +1,8 @@
+#!/bin/sh
+# Start the ScopeLab relay as the 'relay' user with exactly one privilege: listening on low ports like 443.
+# Only the tool server (user mcp) may run this, through sudo, from relay_start. The firewall lets the relay user,
+# and nothing else in the lab, reach the upstream server the user approved; relay.py checks the approval again.
+set -eu
+exec setpriv --reuid=relay --regid=relay --init-groups \
+    --inh-caps=-all,+net_bind_service --ambient-caps=-all,+net_bind_service --bounding-set=-all,+net_bind_service \
+    --no-new-privs /opt/seclab/venv/bin/python -I /opt/seclab/relay.py "$@"

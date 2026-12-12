@@ -1,0 +1,11 @@
+{
+  "detected": "2026-12-12T00:00:00Z",
+  "os": "windows",
+  "os_name": "Windows 11 Pro",
+  "cpu": {"name": "Example 6-core processor", "cores": 6, "threads": 12},
+  "ram_gb": 32,
+  "gpus": [{"vendor": "nvidia", "name": "Example graphics card", "vram_gb": 12}],
+  "model_vram_gb": 12,
+  "disk_free_gb": 200,
+  "hyperv_capable": true
+}

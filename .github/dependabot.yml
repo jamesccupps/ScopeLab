@@ -1,0 +1,23 @@
+# Keeps the workflows' actions and the console page's npm packages current, once a month, one pull request each.
+# The containers' own versions (base images, Kali packages, Ollama, LibreChat, SearXNG) are pinned in the compose
+# file and Dockerfiles and updated by hand, after testing, with each release.
+version: 2
+updates:
+  - package-ecosystem: "github-actions"
+    directory: "/"
+    schedule:
+      interval: "monthly"
+    groups:
+      actions:
+        patterns: ["*"]
+    commit-message:
+      prefix: "CI"
+  - package-ecosystem: "npm"
+    directory: "/tools/console/ui"
+    schedule:
+      interval: "monthly"
+    groups:
+      ui:
+        patterns: ["*"]
+    commit-message:
+      prefix: "UI"

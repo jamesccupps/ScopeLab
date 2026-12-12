@@ -1,0 +1,24 @@
+# ScopeLab scope: the only devices and networks the lab's tools may touch. Anything not listed here is refused by the
+# tool server AND blocked by the Kali containers' firewall, whatever a model or a command tries.
+#
+# The easy way to change it is the console's Targets page (it writes this file and asks you to confirm that you own
+# or may test each target). By hand works too; the tools pick up changes within a few seconds.
+#
+# Only list what you own or have written permission to test.
+#
+# Each entry is an address, a network, a host name or (with the LAN worker) a MAC address in quotes, optionally with
+# a note and an end date:
+#
+# targets:
+#   - 192.168.50.20                       # one device
+#   - 192.168.50.0/24                     # a whole network you own
+#   - target: 192.168.50.30
+#     note: lab printer
+#     until: 2027-01-31                   # stops being in scope after this day
+#   - target: "02:00:00:aa:bb:cc"         # a device by MAC, wherever it is (LAN worker only)
+#   - target: 192.168.50.40
+#     mac: "02:00:00:aa:bb:dd"            # this address, but only while that device has it (LAN worker only)
+# exclude:
+#   - 192.168.50.1                        # never touched, even inside a network listed above (e.g. your router)
+targets: []
+exclude: []

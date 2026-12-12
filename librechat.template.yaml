@@ -1,0 +1,199 @@
+# ScopeLab LibreChat config (format version for LibreChat v0.8.9).
+#! This is the template: tools/sync_context.py makes librechat.yaml from it (the installer runs it). Lines between
+#! "# @if <part>" and "# @end" stay only when that part is set up: worker (the LAN worker VM), ghidra, sandbox.
+#! {{LAN_WORKER}} becomes the worker's address; lines starting with "#!" are left out. Edit this, not librechat.yaml.
+# Made by tools/sync_context.py from librechat.template.yaml: edit that, not this file.
+version: 1.3.19
+cache: true
+
+# LibreChat blocks MCP servers on private addresses unless listed here: only the ScopeLab containers.
+mcpSettings:
+  allowedAddresses:
+    - 'kali:8101'
+    - 'console:8102'
+    - 'console:8103'
+    - 'console:8104'
+    - 'console:8105'
+    - 'console:8106'
+# @if worker
+    - '{{LAN_WORKER}}:8101'
+# @end
+
+# Tools every model can use (pick them per chat in LibreChat).
+mcpServers:
+  # Web search and page reading, with the Exa key from EXA_API_KEY in .env (searches are billed
+  # to that Exa account, about $0.007 each). Exa also offers OAuth sign-in; the key replaces it.
+  exa:
+    type: streamable-http
+    url: https://mcp.exa.ai/mcp
+    timeout: 60000
+    requiresOAuth: false
+    headers:
+      Authorization: "Bearer ${EXA_API_KEY}"
+
+  # Kali tools in their own container (tools/kali): every call checked against scope/scope.yaml and audited;
+  # the container's firewall only lets it reach the scope.
+  scopelab-kali:
+    type: streamable-http
+    requiresOAuth: false
+    url: http://kali:8101/mcp
+    timeout: 120000
+    serverInstructions: true
+    headers:
+      Authorization: "Bearer ${SCOPELAB_TOKEN_LIBRECHAT}"
+    requestHeaders:
+      X-Conversation-Id: "{{LIBRECHAT_BODY_CONVERSATIONID}}"
+
+# @if worker
+  # The same Kali tools on the LAN worker VM, which sits on the home network itself (ARP/mDNS/SSDP discovery,
+  # UDP device protocols, devices can connect back). Same scope check, firewall and audit log.
+  scopelab-kali-lan:
+    type: streamable-http
+    requiresOAuth: false
+    url: http://{{LAN_WORKER}}:8101/mcp
+    timeout: 120000
+    serverInstructions: true
+    headers:
+      Authorization: "Bearer ${SCOPELAB_TOKEN_LIBRECHAT}"
+    requestHeaders:
+      X-Conversation-Id: "{{LIBRECHAT_BODY_CONVERSATIONID}}"
+
+# @end
+  # The shared findings store (tools/console): projects, assets, services, findings, notes, hand-offs.
+  scopelab-findings:
+    type: streamable-http
+    requiresOAuth: false
+    url: http://console:8102/mcp
+    timeout: 60000
+    serverInstructions: true
+    headers:
+      Authorization: "Bearer ${SCOPELAB_TOKEN_LIBRECHAT}"
+
+  # Web search through the lab's own SearXNG and page reading (tools/console/app/web_mcp.py): free, no key.
+  scopelab-web:
+    type: streamable-http
+    url: http://console:8103/mcp
+    timeout: 60000
+    requiresOAuth: false
+    serverInstructions: true
+    headers:
+      Authorization: "Bearer ${SCOPELAB_TOKEN_LIBRECHAT}"
+
+# @if ghidra
+  # Ghidra (pyghidra-mcp) through the console's token check: import binaries from /workspace, decompile, xrefs.
+  scopelab-ghidra:
+    type: streamable-http
+    url: http://console:8104/mcp
+    timeout: 300000
+    requiresOAuth: false
+    serverInstructions: true
+    headers:
+      Authorization: "Bearer ${SCOPELAB_TOKEN_LIBRECHAT}"
+
+# @end
+# @if sandbox
+  # The sandbox VM: run a sample for real, isolated (no internet, no LAN), and get its behaviour back.
+  scopelab-sandbox:
+    type: streamable-http
+    url: http://console:8105/mcp
+    timeout: 720000
+    requiresOAuth: false
+    serverInstructions: true
+    headers:
+      Authorization: "Bearer ${SCOPELAB_TOKEN_LIBRECHAT}"
+
+# @end
+  # Burp Suite (on this computer, MCP Server extension) through the console's token check. Burp asks you to approve
+  # each new target in its own window. Only works while Burp is running.
+  scopelab-burp:
+    type: streamable-http
+    url: http://console:8106/mcp
+    timeout: 300000
+    requiresOAuth: false
+    headers:
+      Authorization: "Bearer ${SCOPELAB_TOKEN_LIBRECHAT}"
+
+  # Read and write files in the ScopeLab folder's workspace (mounted as /workspace). Nothing outside it.
+  workspace:
+    type: stdio
+    command: npx
+    args:
+      - -y
+      - "@modelcontextprotocol/server-filesystem"
+      - /workspace
+    timeout: 60000
+
+endpoints:
+  custom:
+    # Local models in Ollama on this computer (the installer sets it up; the console's Models page downloads them).
+    - name: 'Local (Ollama)'
+      apiKey: 'ollama'
+      baseURL: 'http://host.docker.internal:11434/v1'
+      models:
+        default: ['qwen3.8:27b']
+        fetch: true
+      # Titles would load a local model just to name the chat; leave them off.
+      titleConvo: false
+      modelDisplayLabel: 'Local (Ollama)'
+
+    # Local models in Jan, through Jan's Local API Server (Settings > Local API Server).
+    - name: 'Local (Jan)'
+      apiKey: '${JAN_API_KEY}'
+      baseURL: 'http://host.docker.internal:1337/v1'
+      models:
+        default: ['jan-local-model']
+        fetch: true
+      titleConvo: false
+      modelDisplayLabel: 'Local (Jan)'
+
+    # Cloud providers below: each person enters their own key in LibreChat the first time
+    # they pick the endpoint (stored encrypted). The model lists are fetched once a key is set;
+    # the "default" entry is only a placeholder until then.
+
+    # One key, hundreds of models, including large open-weight ones (Kimi, DeepSeek, GLM, Qwen).
+    - name: 'OpenRouter'
+      apiKey: 'user_provided'
+      baseURL: 'https://openrouter.ai/api/v1'
+      models:
+        default: ['openrouter/auto']
+        fetch: true
+      titleConvo: false
+      dropParams: ['stop']
+      modelDisplayLabel: 'OpenRouter'
+
+    - name: 'xAI'
+      apiKey: 'user_provided'
+      baseURL: 'https://api.x.ai/v1'
+      models:
+        default: ['grok-4.7']
+        fetch: true
+      titleConvo: false
+      modelDisplayLabel: 'xAI'
+
+    - name: 'DeepSeek'
+      apiKey: 'user_provided'
+      baseURL: 'https://api.deepseek.com/v1'
+      models:
+        default: ['deepseek-chat']
+        fetch: true
+      titleConvo: false
+      modelDisplayLabel: 'DeepSeek'
+
+    - name: 'Mistral'
+      apiKey: 'user_provided'
+      baseURL: 'https://api.mistral.ai/v1'
+      models:
+        default: ['mistral-large-latest']
+        fetch: true
+      titleConvo: false
+      dropParams: ['stop', 'user', 'frequency_penalty', 'presence_penalty']
+      modelDisplayLabel: 'Mistral'
+
+    - name: 'Groq'
+      apiKey: 'user_provided'
+      baseURL: 'https://api.groq.com/openai/v1/'
+      models:
+        default: ['llama-3.3-70b-versatile']
+        fetch: true
+      titleConvo: false
+      modelDisplayLabel: 'Groq'

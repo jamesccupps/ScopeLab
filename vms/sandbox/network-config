@@ -1,0 +1,8 @@
+version: 2
+ethernets:
+  primary:
+    match:
+      name: "e*"
+    dhcp4: true
+    optional: true
+    addresses: [10.250.0.10/24]

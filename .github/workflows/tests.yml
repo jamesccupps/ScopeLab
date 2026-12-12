@@ -1,0 +1,111 @@
+name: Tests
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:        # or by hand: Actions, Tests, Run workflow
+
+permissions:
+  contents: read
+
+jobs:
+  unit:
+    name: Unit tests (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
+        with:
+          python-version: "3.14"   # the console image's Python
+          cache: pip
+          cache-dependency-path: tests/requirements.txt
+      - run: python -m pip install -r tests/requirements.txt
+      - run: python -m pytest -q tests/unit
+
+  ui:
+    name: Console page (type check and build)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1  # v7.1.0
+        with:
+          node-version: "24"       # the console image's Node
+          cache: npm
+          cache-dependency-path: tools/console/ui/package-lock.json
+      - working-directory: tools/console/ui
+        run: |
+          npm ci --no-audit --no-fund
+          npx tsc --noEmit -p .
+          npm run build
+
+  scripts:
+    name: Scripts and compose file
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Shell scripts (shellcheck)
+        run: shellcheck -s bash -S warning install.sh install/linux/*.sh tests/integration/*.sh
+      - name: The compose file with every optional part
+        run: |
+          cp .env.example .env
+          COMPOSE_PROFILES=agents,ghidra,librechat,ollama docker compose config --quiet
+          COMPOSE_PROFILES=ollama COMPOSE_FILE=docker-compose.yml:docker-compose.nvidia.yml docker compose config --quiet
+          docker compose config --quiet
+      - name: No keys or tokens in tracked files
+        run: |
+          # Private keys and the shapes of common API keys and tokens.
+          if git grep -n -I -E 'BEGIN [A-Z ]*PRIVATE KEY|sk-ant-[A-Za-z0-9_-]{20}|sk-proj-[A-Za-z0-9_-]{20}|ghp_[A-Za-z0-9]{30}|github_pat_[A-Za-z0-9_]{30}|AKIA[0-9A-Z]{16}|AIza[0-9A-Za-z_-]{35}|xox[bp]-[0-9A-Za-z-]{20}'; then
+            echo "::error::found something that looks like a key or token (above)"; exit 1
+          fi
+
+  powershell:
+    name: PowerShell scripts (Windows PowerShell 5.1)
+    runs-on: windows-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Every .ps1 parses in Windows PowerShell 5.1
+        shell: powershell
+        run: |
+          $bad = 0
+          Get-ChildItem -Recurse -Filter *.ps1 | ForEach-Object {
+            $errors = $null
+            [System.Management.Automation.Language.Parser]::ParseFile($_.FullName, [ref]$null, [ref]$errors) | Out-Null
+            foreach ($e in $errors) { Write-Host "::error file=$($_.FullName),line=$($e.Extent.StartLineNumber)::$($e.Message)"; $bad++ }
+          }
+          if ($bad) { exit 1 }
+      - name: The hardware check runs and writes valid JSON
+        shell: powershell
+        run: |
+          .\install\windows\hardware.ps1 -Out "$env:RUNNER_TEMP\hw.json" | Out-Null
+          $hw = Get-Content -Raw "$env:RUNNER_TEMP\hw.json" | ConvertFrom-Json
+          if (-not $hw.cpu.name -or $hw.ram_gb -le 0) { throw 'hardware.json is missing fields' }
+
+  integration:
+    name: Integration checks (throwaway console, mock models)
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
+        with:
+          python-version: "3.14"
+      - run: tests/integration/run.sh

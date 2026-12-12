@@ -1,0 +1,15 @@
+# ScopeLab's own search engine (SearXNG). Only the lab uses it: http://localhost:8888 from this PC,
+# http://searxng:8080 for the tools. The secret comes from SEARXNG_SECRET in .env.
+use_default_settings: true
+general:
+  instance_name: "ScopeLab search"
+server:
+  limiter: false
+  public_instance: false
+  image_proxy: false
+search:
+  safe_search: 0
+  autocomplete: ""
+  formats:
+    - html
+    - json

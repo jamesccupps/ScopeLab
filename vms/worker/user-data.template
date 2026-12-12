@@ -1,0 +1,60 @@
+#cloud-config
+# ScopeLab LAN worker: runs the ScopeLab Kali tools with a real presence on your network (bridged NIC lan0, and iot0 on
+# a second VLAN if you gave one), managed only over the host-only link mgmt0 (PC 10.251.0.1, worker 10.251.0.10).
+# SSH and the tool server listen on mgmt0 only. The worker never routes between networks (forwarding off).
+# Template: vms/worker/setup.ps1 fills in {{...}} and writes the real file next to the VM's disk.
+hostname: scopelab-worker
+manage_etc_hosts: true
+users:
+  - name: analyst
+    gecos: ScopeLab worker admin
+    shell: /bin/bash
+    groups: [adm, sudo]
+    sudo: "ALL=(ALL) NOPASSWD:ALL"
+    lock_passwd: true
+    ssh_authorized_keys:
+      - {{SSH_KEY}}
+ssh_pwauth: false
+disable_root: true
+# The VM's SSH host key, made on the PC by setup.ps1 so the PC knows it before the first connection.
+ssh_deletekeys: true
+ssh_genkeytypes: []
+ssh_keys:
+  ed25519_private: |
+{{HOST_KEY_PRIVATE}}
+  ed25519_public: {{HOST_KEY_PUBLIC}}
+package_update: true
+packages:
+  - docker.io
+  - docker-compose-v2
+  - jq
+  - linux-cloud-tools-virtual
+write_files:
+  - path: /etc/ssh/sshd_config.d/10-seclab.conf
+    content: |
+      # Management only: never reachable from the LAN side.
+      ListenAddress 10.251.0.10
+  - path: /etc/systemd/system/ssh.socket.d/seclab.conf
+    content: |
+      [Socket]
+      ListenStream=
+      ListenStream=10.251.0.10:22
+      FreeBind=yes
+  - path: /etc/sysctl.d/90-scopelab-noforward.conf
+    content: |
+      # The worker never routes between the networks it sits on.
+      net.ipv4.ip_forward=0
+      net.ipv6.conf.all.forwarding=0
+  - path: /etc/docker/daemon.json
+    content: |
+      {"ip-forward": false}
+runcmd:
+  - sysctl --system
+  - usermod -aG docker analyst
+  - mkdir -p /srv/seclab/scope /srv/seclab/workspace/evidence /srv/seclab/workspace/samples /home/analyst/seclab
+  - chmod 1777 /srv/seclab/workspace /srv/seclab/workspace/evidence /srv/seclab/workspace/samples
+  - chown -R analyst:analyst /srv/seclab/scope /home/analyst/seclab
+  - systemctl daemon-reload
+  - systemctl enable --now docker
+  - systemctl restart ssh.socket || systemctl restart ssh
+  - echo "scopelab worker ready" > /etc/seclab-ready

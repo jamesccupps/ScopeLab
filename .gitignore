@@ -1,0 +1,38 @@
+# Secrets, machine settings and lab data: never commit these. The installer makes them.
+.env
+.env.*
+!.env.example
+docker-compose.override.yml
+.mcp.json
+librechat.yaml
+librechat.local.json
+/keys/
+/scope/
+/workspace/
+/logs/
+/uploads/
+/images/
+/.jan/
+/state/
+/vm-disks/
+/hardware.json
+/install.log
+
+# Notes kept only on your own PC
+CLAUDE.local.md
+LOCAL-NOTES.md
+.claude/settings.local.json
+
+# Build and tool output
+tools/console/ui/node_modules/
+tools/console/ui/dist/
+__pycache__/
+*.pyc
+.pytest_cache/
+.ruff_cache/
+.venv/
+/dist/
+*.log
+
+# Integration-test scratch
+tests/integration/.work/

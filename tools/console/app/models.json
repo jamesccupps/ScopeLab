@@ -1,0 +1,119 @@
+{
+  "updated": "2026-12-12",
+  "about": "Local models ScopeLab recommends, by graphics memory. Each tier names three picks: an everyday model, an unrestricted one (its refusals removed by its maker) and a security-tuned one. Sizes are the download (what Ollama stores). 'ollama' is what Ollama downloads: a library tag, or hf.co/<repo>:<quant> for a GGUF on Hugging Face. Checked against the registries on the date above.",
+  "headroom_gb": 1.5,
+  "context_note": "ollama_context: the context window (tokens) the installer gives Ollama for this tier (OLLAMA_CONTEXT_LENGTH). Ollama's own default (4K) is smaller than the lab's instructions and tools.",
+  "models": {
+    "qwen3.5-4b": {
+      "name": "Qwen 3.5 4B", "kind": "standard", "ollama": "qwen3.5:4b", "size_gb": 3.32, "params": "4B",
+      "license": "Apache 2.0", "source": "https://ollama.com/library/qwen3.5",
+      "notes": "Small and quick; fine for short tasks, summaries and as a helper. Runs on a processor alone."
+    },
+    "qwen3.5-9b": {
+      "name": "Qwen 3.5 9B", "kind": "standard", "ollama": "qwen3.5:9b", "size_gb": 6.55, "params": "9B",
+      "license": "Apache 2.0", "source": "https://ollama.com/library/qwen3.5",
+      "notes": "Good all-rounder for 8 GB cards: tool use, code and analysis."
+    },
+    "gemma4-12b": {
+      "name": "Gemma 4 12B (QAT)", "kind": "standard", "ollama": "gemma4:12b-it-qat", "size_gb": 7.15, "params": "12B",
+      "license": "Gemma terms", "source": "https://ollama.com/library/gemma4",
+      "notes": "Google's 12B, quantization-aware trained, so the 4-bit build keeps its quality. Sees images."
+    },
+    "gemma4-26b": {
+      "name": "Gemma 4 26B-A4B (QAT)", "kind": "standard", "ollama": "gemma4:26b-a4b-it-qat", "size_gb": 15.63, "params": "26B (4B active)",
+      "moe": true, "license": "Gemma terms", "source": "https://ollama.com/library/gemma4",
+      "notes": "Mixture of experts: only 4B of its 26B work per word, so it stays quick even when part of it sits in normal memory."
+    },
+    "qwen3.8-27b": {
+      "name": "Qwen 3.8 27B", "kind": "standard", "ollama": "qwen3.8:27b", "size_gb": 17.74, "params": "27B",
+      "license": "Apache 2.0", "source": "https://ollama.com/library/qwen3.8",
+      "notes": "The strongest local all-rounder that fits a 24 GB card: planning, tool use, code, long tasks."
+    },
+    "qwen3.6-35b": {
+      "name": "Qwen 3.6 35B-A3B", "kind": "standard", "ollama": "qwen3.6:35b-a3b", "size_gb": 22.62, "params": "35B (3B active)",
+      "moe": true, "license": "Apache 2.0", "source": "https://ollama.com/library/qwen3.6",
+      "notes": "Large mixture of experts; quick for its size. For 32 GB cards, or 24 GB with part of it in normal memory."
+    },
+    "gemma4-e4b-uncensored": {
+      "name": "Gemma 4 E4B Uncensored (HauhauCS)", "kind": "unrestricted",
+      "ollama": "hf.co/HauhauCS/Gemma-4-E4B-Uncensored-HauhauCS-Aggressive:Q4_K_M", "size_gb": 6.33, "params": "4B (effective)",
+      "license": "Gemma terms", "source": "https://huggingface.co/HauhauCS/Gemma-4-E4B-Uncensored-HauhauCS-Aggressive",
+      "notes": "Small unrestricted model; runs on a processor alone or any card."
+    },
+    "qwen3.5-9b-abliterated": {
+      "name": "Qwen 3.5 9B abliterated (huihui-ai)", "kind": "unrestricted",
+      "ollama": "hf.co/mradermacher/Huihui-Qwen3.5-9B-abliterated-GGUF:Q4_K_M", "size_gb": 6.25, "params": "9B",
+      "license": "Apache 2.0", "source": "https://huggingface.co/mradermacher/Huihui-Qwen3.5-9B-abliterated-GGUF",
+      "notes": "Qwen 3.5 9B with its refusals removed (abliteration by huihui-ai, quantized by mradermacher)."
+    },
+    "gemma4-12b-uncensored": {
+      "name": "Gemma 4 12B Uncensored (HauhauCS)", "kind": "unrestricted",
+      "ollama": "hf.co/HauhauCS/Gemma4-12B-QAT-Uncensored-HauhauCS-Balanced:Q4_K_M", "size_gb": 7.56, "params": "12B",
+      "license": "Gemma terms", "source": "https://huggingface.co/HauhauCS/Gemma4-12B-QAT-Uncensored-HauhauCS-Balanced",
+      "notes": "Gemma 4 12B with its refusals removed; fits a 12 GB card with room for long chats."
+    },
+    "gemma4-26b-uncensored": {
+      "name": "Gemma 4 26B-A4B Uncensored (HauhauCS)", "kind": "unrestricted",
+      "ollama": "hf.co/HauhauCS/Gemma4-26B-A4B-Uncensored-HauhauCS-Balanced:IQ4_XS", "size_gb": 15.11, "params": "26B (4B active)",
+      "moe": true, "license": "Apache 2.0", "source": "https://huggingface.co/HauhauCS/Gemma4-26B-A4B-Uncensored-HauhauCS-Balanced",
+      "notes": "Mixture of experts with its refusals removed; quick even on a 12 GB card with part of it in normal memory."
+    },
+    "qwen3.8-27b-abliterated": {
+      "name": "Qwen 3.8 27B abliterated (huihui-ai)", "kind": "unrestricted",
+      "ollama": "hf.co/huihui-ai/Huihui-Qwen3.8-27B-abliterated-GGUF:UD-DW-Q4_K_M", "size_gb": 17.48, "params": "27B",
+      "license": "Apache 2.0", "source": "https://huggingface.co/huihui-ai/Huihui-Qwen3.8-27B-abliterated-GGUF",
+      "notes": "Qwen 3.8 27B with its refusals removed; the strongest unrestricted pick for a 24 GB card."
+    },
+    "qwen3.8-27b-abliterated-small": {
+      "name": "Qwen 3.8 27B abliterated, 3-bit (huihui-ai)", "kind": "unrestricted",
+      "ollama": "hf.co/huihui-ai/Huihui-Qwen3.8-27B-abliterated-GGUF:UD-IQ3_XXS", "size_gb": 11.95, "params": "27B",
+      "license": "Apache 2.0", "source": "https://huggingface.co/huihui-ai/Huihui-Qwen3.8-27B-abliterated-GGUF",
+      "notes": "A smaller 3-bit build of the same model for 16 GB cards: a little less exact, much smaller."
+    },
+    "foundation-sec-8b": {
+      "name": "Foundation-Sec 8B Reasoning (Cisco)", "kind": "security",
+      "ollama": "hf.co/fdtn-ai/Foundation-Sec-8B-Reasoning-Q4_K_M-GGUF:Q4_K_M", "size_gb": 4.92, "params": "8B",
+      "license": "Llama 3.1 Community License", "source": "https://huggingface.co/fdtn-ai/Foundation-Sec-8B-Reasoning-Q4_K_M-GGUF",
+      "notes": "Cisco's Foundation AI model, trained further on security material (CVEs, threat intel, ATT&CK). Small; runs anywhere."
+    },
+    "qwensploit-9b": {
+      "name": "Qwensploit V2 9B (security tuned)", "kind": "security",
+      "ollama": "hf.co/bartowski/xtools-at_Qwensploit-V2-9B-CyberSecurity-Qwen3.5-GGUF:Q4_K_M", "size_gb": 6.9, "params": "9B",
+      "license": "see model card", "source": "https://huggingface.co/bartowski/xtools-at_Qwensploit-V2-9B-CyberSecurity-Qwen3.5-GGUF",
+      "notes": "Qwen 3.5 9B fine-tuned for offensive security work (xtools-at; quantized by bartowski)."
+    },
+    "qwensploit-27b-small": {
+      "name": "Qwensploit V2 27B, 3-bit (security tuned)", "kind": "security",
+      "ollama": "hf.co/bartowski/xtools-at_Qwensploit-V2-27B-CyberSecurity-Qwen3.8-GGUF:IQ3_XXS", "size_gb": 13.25, "params": "27B",
+      "license": "see model card", "source": "https://huggingface.co/bartowski/xtools-at_Qwensploit-V2-27B-CyberSecurity-Qwen3.8-GGUF",
+      "notes": "Qwen 3.8 27B fine-tuned for offensive security, in a 3-bit build for 16 GB cards."
+    },
+    "qwensploit-27b": {
+      "name": "Qwensploit V2 27B (security tuned)", "kind": "security",
+      "ollama": "hf.co/bartowski/xtools-at_Qwensploit-V2-27B-CyberSecurity-Qwen3.8-GGUF:Q4_K_M", "size_gb": 18.37, "params": "27B",
+      "license": "see model card", "source": "https://huggingface.co/bartowski/xtools-at_Qwensploit-V2-27B-CyberSecurity-Qwen3.8-GGUF",
+      "notes": "The security-tuned 27B at 4-bit, for 24 GB cards."
+    }
+  },
+  "tiers": [
+    {"min_gb": 0, "ollama_context": 16384, "label": "No graphics card, or under 6 GB",
+     "note": "Local models run on the processor here: usable for small ones, slow for anything bigger. For real work, add an API key (Models & keys) and use a cloud model as the lead, with local models as helpers.",
+     "picks": {"standard": "qwen3.5-4b", "unrestricted": "gemma4-e4b-uncensored", "security": "foundation-sec-8b"}},
+    {"min_gb": 8, "ollama_context": 16384, "label": "8 GB graphics card",
+     "picks": {"standard": "qwen3.5-9b", "unrestricted": "qwen3.5-9b-abliterated", "security": "qwensploit-9b"}},
+    {"min_gb": 12, "ollama_context": 32768, "label": "12 GB graphics card",
+     "note": "The 26B mixture-of-experts models also work here, part in normal memory: quick, because only 4B of them work at a time.",
+     "picks": {"standard": "gemma4-12b", "unrestricted": "gemma4-26b-uncensored", "security": "qwensploit-9b"}},
+    {"min_gb": 16, "ollama_context": 32768, "label": "16 GB graphics card",
+     "picks": {"standard": "gemma4-26b", "unrestricted": "qwen3.8-27b-abliterated-small", "security": "qwensploit-27b-small"}},
+    {"min_gb": 24, "ollama_context": 65536, "label": "24 GB graphics card",
+     "picks": {"standard": "qwen3.8-27b", "unrestricted": "qwen3.8-27b-abliterated", "security": "qwensploit-27b"}},
+    {"min_gb": 32, "ollama_context": 65536, "label": "32 GB or more",
+     "picks": {"standard": "qwen3.6-35b", "unrestricted": "qwen3.8-27b-abliterated", "security": "qwensploit-27b"}}
+  ],
+  "kinds": {
+    "standard": {"label": "Everyday", "about": "A general model from its maker, with its usual safety training: the best default for planning, tool use, code and writing."},
+    "unrestricted": {"label": "Unrestricted", "about": "The same kind of model with its refusals removed by a community maker (\"abliterated\" or \"uncensored\"). It answers things the original declines. Use it for your own authorized work: ScopeLab's scope check, firewall and audit log apply to every tool it calls, exactly as for any other model."},
+    "security": {"label": "Security-tuned", "about": "Trained further on security material (exploits, CVEs, threat intel, tool output). Better at security vocabulary and steps; usually weaker at general tasks than the everyday pick."}
+  }
+}

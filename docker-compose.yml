@@ -1,0 +1,329 @@
+# ScopeLab: the console, Kali tools, the workbench and web search, plus optional parts switched on by profile.
+# Settings come from .env (made by the installer; see .env.example). Every port is published on 127.0.0.1 only.
+# Optional parts (COMPOSE_PROFILES in .env, comma separated): agents, ghidra, librechat.
+# The sandbox VM and the LAN worker VM are Hyper-V machines set up by vms/ (Windows); the console finds their
+# SSH keys in keys/ and the worker's address in SCOPELAB_LAN_WORKER.
+name: scopelab
+
+services:
+  # LibreChat (optional, profile "librechat"): a second chat app on http://localhost:3080 with the same tools.
+  api:
+    container_name: scopelab-librechat
+    image: registry.librechat.ai/librechat-ai/librechat:v0.8.9
+    profiles: [librechat]
+    ports:
+      - "127.0.0.1:3080:3080"
+    depends_on:
+      - mongodb
+      - meilisearch
+    restart: unless-stopped
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    environment:
+      - HOST=0.0.0.0
+      - PORT=3080
+      - MONGO_URI=mongodb://mongodb:27017/LibreChat
+      - MEILI_HOST=http://meilisearch:7700
+      - CONFIG_PATH=/app/librechat.yaml
+    volumes:
+      - type: bind
+        source: ./.env
+        target: /app/.env
+      - type: bind
+        source: ./librechat.yaml
+        target: /app/librechat.yaml
+      - ./logs:/app/logs
+      - ./uploads:/app/uploads
+      - ./images:/app/client/public/images
+      - ./workspace:/workspace
+      - librechat-data:/app/data
+
+  mongodb:
+    container_name: scopelab-mongodb
+    image: docker.io/library/mongo:8.0.20
+    profiles: [librechat]
+    restart: unless-stopped
+    # No port is published, so only the LibreChat container can reach it.
+    command: mongod --noauth --bind_ip_all
+    volumes:
+      - mongo-data:/data/db
+
+  meilisearch:
+    container_name: scopelab-meilisearch
+    image: docker.io/getmeili/meilisearch:v1.35.1
+    profiles: [librechat]
+    restart: unless-stopped
+    environment:
+      - MEILI_NO_ANALYTICS=true
+      - MEILI_MASTER_KEY=${MEILI_MASTER_KEY}
+    volumes:
+      - meili-data:/meili_data
+
+  # Kali tools behind a scope check, audit log and egress firewall (tools/kali).
+  kali:
+    container_name: scopelab-kali
+    build:
+      context: ./tools
+      dockerfile: kali/Dockerfile
+    image: scopelab-kali:local
+    restart: unless-stopped
+    init: true
+    # NET_ADMIN is only used by the root firewall process at start; the tools run as an unprivileged user.
+    cap_add:
+      - NET_ADMIN
+      - NET_RAW
+    ports:
+      - "127.0.0.1:8101:8101"
+    environment:
+      - SCOPELAB_TOKEN_LIBRECHAT=${SCOPELAB_TOKEN_LIBRECHAT}
+      - SCOPELAB_TOKEN_CLAUDE=${SCOPELAB_TOKEN_CLAUDE}
+      - SCOPELAB_TOKEN_CONSOLE=${SCOPELAB_TOKEN_CONSOLE}
+      - SCOPELAB_TOKEN_CHAT=${SCOPELAB_TOKEN_CHAT}
+      - SCOPELAB_NMAP_PRIVILEGED=1
+      - SCOPELAB_HOST_DIR=${SCOPELAB_HOST_DIR:-}
+      # The LAN worker's MAC <-> IP table, copied here by the console: excluded MACs are blocked on the PC too.
+      - SCOPELAB_NEIGH_FILE=/etc/seclab/neighbors.json
+    volumes:
+      - type: bind
+        source: ./scope
+        target: /etc/seclab
+        read_only: true
+      - ./workspace:/workspace
+      - kali-audit:/var/log/seclab
+
+  # The console (http://localhost:3090) and the shared findings store's MCP tools (tools/console).
+  # The only service that writes the scope file.
+  console:
+    container_name: scopelab-console
+    build:
+      context: ./tools
+      dockerfile: console/Dockerfile
+    image: scopelab-console:local
+    restart: unless-stopped
+    depends_on:
+      kali:
+        condition: service_started
+      searxng:
+        condition: service_started
+      workbench:
+        condition: service_started
+      ghidra:
+        condition: service_started
+        required: false
+    ports:
+      - "127.0.0.1:3090:3090"
+      - "127.0.0.1:8102:8102"
+      - "127.0.0.1:8103:8103"
+      - "127.0.0.1:8104:8104"
+      - "127.0.0.1:8105:8105"
+      - "127.0.0.1:8106:8106"
+      - "127.0.0.1:8108:8108"
+    environment:
+      - SCOPELAB_TOKEN_LIBRECHAT=${SCOPELAB_TOKEN_LIBRECHAT}
+      - SCOPELAB_TOKEN_CLAUDE=${SCOPELAB_TOKEN_CLAUDE}
+      - SCOPELAB_TOKEN_CONSOLE=${SCOPELAB_TOKEN_CONSOLE}
+      - SCOPELAB_TOKEN_CHAT=${SCOPELAB_TOKEN_CHAT}
+      - SCOPELAB_CONSOLE_KEY=${SCOPELAB_CONSOLE_KEY}
+      - EXA_API_KEY=${EXA_API_KEY}
+      - SCOPELAB_LIBRECHAT_URL=http://localhost:3080
+      - SCOPELAB_SEARXNG_URL=http://searxng:8080
+      - SCOPELAB_GHIDRA_URL=http://ghidra:8000
+      # Burp Suite's MCP Server extension, on this PC (Burp has to be running with it enabled).
+      - SCOPELAB_BURP_URL=http://host.docker.internal:9876
+      # The LAN worker VM (optional, vms/worker): Kali tools on your home network itself. Empty = no worker.
+      - SCOPELAB_WORKERS=${SCOPELAB_WORKERS:-}
+      - SCOPELAB_LAN_WORKER=${SCOPELAB_LAN_WORKER:-}
+      - SCOPELAB_AGENTS_URL=http://agents:8107
+      # Which optional parts are switched on (the console shows only those).
+      - SCOPELAB_PROFILES=${COMPOSE_PROFILES:-}
+      # Ollama for local models: on this computer (Windows, macOS) or the ollama service below (Linux installs).
+      - SCOPELAB_OLLAMA_URL=${SCOPELAB_OLLAMA_URL:-http://host.docker.internal:11434/v1}
+      # The context window Ollama gives models (OLLAMA_CONTEXT_LENGTH, set by the installer for this computer).
+      - SCOPELAB_OLLAMA_CONTEXT=${SCOPELAB_OLLAMA_CONTEXT:-}
+      # This folder's path on the computer, shown in the console and in tool replies.
+      - SCOPELAB_HOST_DIR=${SCOPELAB_HOST_DIR:-}
+      # Phone or laptop access over Tailscale (optional; docs/remote-access.md): the https address Tailscale Serve
+      # gives the console, and the tailnet addresses allowed to use it.
+      - SCOPELAB_CONSOLE_URLS=${SCOPELAB_CONSOLE_URLS:-}
+      - SCOPELAB_CONSOLE_TAILNET_DEVICES=${SCOPELAB_CONSOLE_TAILNET_DEVICES:-}
+    # Local models on this computer: Ollama (port 11434) and Jan's Local API Server (port 1337).
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    volumes:
+      - findings-data:/data
+      - ./workspace:/workspace
+      # The workbench runner's socket (the workbench has no network; this is the only way in).
+      - workbench-sock:/run/seclab/workbench
+      - ./scope:/etc/seclab
+      - type: bind
+        source: ./context
+        target: /etc/seclab-context
+        read_only: true
+      # SSH keys and host keys for the sandbox VM and the LAN worker VM (made by vms/; empty without them).
+      - ./keys:/run/seclab/keys:ro
+      # Jan's llama.cpp settings folder, read only: each Jan model's context window (router.preset.ini).
+      - ${SCOPELAB_JAN_DATA:-./.jan}:/run/seclab/jan:ro
+      # What the installer found about this computer (state/hardware.json): the Models page sizes its picks by it.
+      - ./state:/run/seclab/state:ro
+
+  # The workbench (tools/workbench): a Linux box where chats write and run code for anything, not only security work.
+  # No network at all (no internet, no LAN, no other containers): the console reaches its runner through a socket on
+  # the workbench-sock volume. Code runs as an unprivileged user in workspace/work/<project>, one command at a time,
+  # with a time limit; everything it starts is stopped when the command ends. Package installs (pip, npm) go through
+  # workbench-proxy below; installed packages are kept on the workbench-pkgs volume.
+  workbench:
+    container_name: scopelab-workbench
+    build:
+      context: ./tools
+      dockerfile: workbench/Dockerfile
+    image: scopelab-workbench:local
+    restart: unless-stopped
+    init: true  # reaps orphaned processes (the runner would be PID 1)
+    network_mode: none
+    read_only: true
+    tmpfs:
+      - /tmp:size=2g,mode=1777
+      - /home/run:size=1g,uid=1500,gid=1500,mode=0700
+    cap_drop:
+      - ALL
+    cap_add:
+      - SETUID
+      - SETGID
+      - CHOWN
+      - KILL
+      - DAC_OVERRIDE
+      - FOWNER
+    security_opt:
+      - no-new-privileges:true
+    mem_limit: 4g
+    cpus: 4
+    pids_limit: 512
+    volumes:
+      - ./workspace/work:/workspace/work
+      - workbench-sock:/run/workbench
+      - workbench-pkgs:/opt/pkgs
+      - type: volume
+        source: workbench-proxy-sock
+        target: /run/pkgproxy
+        read_only: true
+    depends_on:
+      - workbench-proxy
+
+  # The workbench's only way out: an HTTPS proxy that lets through just package registries (PyPI, PyTorch's index,
+  # npm), only to public addresses (tools/workbench/pkgproxy.py). Its own network, nothing else on it; the
+  # workbench reaches it through a socket on the workbench-proxy-sock volume. Log: docker logs scopelab-workbench-proxy.
+  workbench-proxy:
+    container_name: scopelab-workbench-proxy
+    build:
+      context: ./tools
+      dockerfile: workbench/Dockerfile
+    image: scopelab-workbench:local
+    restart: unless-stopped
+    init: true
+    command: ["python", "/opt/workbench/pkgproxy.py"]
+    user: "65534:65534"
+    read_only: true
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    mem_limit: 256m
+    pids_limit: 64
+    networks:
+      - workbench-egress
+    volumes:
+      - workbench-proxy-sock:/run/pkgproxy
+
+  # Coding agents (optional, profile "agents"): Claude Code, Gemini CLI and Antigravity CLI, which a chat's lead
+  # model can hand sub-tasks to, or lead a chat themselves. Locked down: the agents' own shells reach only the lab's
+  # tool servers, and the internet only through a proxy that allows just the model APIs (tools/agents/entrypoint.sh).
+  # No published port: only the console calls it. Each user signs in with their own account (Models & keys).
+  agents:
+    container_name: scopelab-agents
+    profiles: [agents]
+    build:
+      context: ./tools
+      dockerfile: agents/Dockerfile
+    image: scopelab-agents:local
+    restart: unless-stopped
+    cap_add:
+      - NET_ADMIN
+    environment:
+      - SCOPELAB_TOKEN_CONSOLE=${SCOPELAB_TOKEN_CONSOLE}
+      - SCOPELAB_TOKEN_CHAT=${SCOPELAB_TOKEN_CHAT}
+      - SCOPELAB_LAN_WORKER=${SCOPELAB_LAN_WORKER:-}
+    volumes:
+      - ./workspace:/workspace:ro
+      - ./workspace/work:/workspace/work
+      - type: bind
+        source: ./context
+        target: /etc/seclab-context
+        read_only: true
+      - agents-home:/home/agent
+      - agents-logs:/var/log/agents
+    depends_on:
+      - kali
+      - console
+
+  # Ghidra (optional, profile "ghidra"), headless, as a tool server (pyghidra-mcp): imports binaries from the
+  # workspace (read-only) and decompiles, cross-references and searches them. No published port: chats reach it
+  # through the console's token check on 127.0.0.1:8104. About a 5.5 GB download.
+  ghidra:
+    container_name: scopelab-ghidra
+    image: ghcr.io/clearbluejar/pyghidra-mcp:0.3.0
+    profiles: [ghidra]
+    restart: unless-stopped
+    command: ["--transport", "streamable-http", "--host", "0.0.0.0", "--port", "8000", "--project-path", "/projects", "--project-name", "scopelab"]
+    volumes:
+      - ghidra-projects:/projects
+      - type: bind
+        source: ./workspace
+        target: /workspace
+        read_only: true
+
+  # Ollama in a container (optional, profile "ollama"; the Linux installer uses it, because Ollama on a Linux host
+  # isn't reachable from containers without opening it to the network). No published port: only the console uses it.
+  # A graphics card is added by docker-compose.nvidia.yml or docker-compose.rocm.yml (COMPOSE_FILE in .env).
+  ollama:
+    container_name: scopelab-ollama
+    image: docker.io/ollama/ollama:${SCOPELAB_OLLAMA_TAG:-0.40.22}
+    profiles: [ollama]
+    restart: unless-stopped
+    environment:
+      - OLLAMA_KEEP_ALIVE=10m
+      - OLLAMA_CONTEXT_LENGTH=${SCOPELAB_OLLAMA_CONTEXT:-8192}
+    volumes:
+      - ollama-models:/root/.ollama
+
+  # The lab's own search engine (no paid API): Google, Bing, DuckDuckGo, Brave and others through SearXNG.
+  searxng:
+    container_name: scopelab-searxng
+    image: docker.io/searxng/searxng:2026.12.6-410179429
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:8888:8080"
+    environment:
+      - SEARXNG_SECRET=${SEARXNG_SECRET}
+      - SEARXNG_BASE_URL=http://localhost:8888/
+      # Leave the settings file to its owner (the image would take it over, and then updates couldn't replace it).
+      - FORCE_OWNERSHIP=false
+    volumes:
+      - ./searxng:/etc/searxng:ro
+
+volumes:
+  mongo-data:
+  meili-data:
+  librechat-data:
+  kali-audit:
+  findings-data:
+  ghidra-projects:
+  agents-home:
+  agents-logs:
+  workbench-sock:
+  workbench-pkgs:
+  workbench-proxy-sock:
+  ollama-models:
+
+networks:
+  # Only the workbench's package proxy is on it: internet through Docker's NAT, no lab containers.
+  workbench-egress:

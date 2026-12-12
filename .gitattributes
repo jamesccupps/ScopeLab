@@ -1,0 +1,7 @@
+# Line endings: scripts that run in Linux containers and VMs must keep LF; Windows launchers keep CRLF.
+* text=auto eol=lf
+*.cmd text eol=crlf
+*.ps1 text eol=crlf
+*.png binary
+*.jpg binary
+*.ico binary

@@ -1,0 +1,148 @@
+"""Throwaway-console test of "tools through helpers" (tests/integration/run.sh starts it)."""
+import http.cookiejar
+import json
+import subprocess
+import urllib.request
+
+BASE = "http://127.0.0.1:3091/api"
+N = "scopelab-console-leantest"
+jar = http.cookiejar.CookieJar()
+opener = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(jar))
+fails = []
+
+
+def call(path, body=None):
+    data = json.dumps(body).encode() if body is not None else None
+    req = urllib.request.Request(BASE + path, data=data, method="POST" if data is not None else "GET",
+                                 headers={"X-ScopeLab": "1", "Content-Type": "application/json"})
+    with opener.open(req, timeout=120) as r:
+        return json.loads(r.read().decode())
+
+
+def follow(cid):
+    req = urllib.request.Request(f"{BASE}/chats/{cid}/events", headers={"X-ScopeLab": "1"})
+    seen = []
+    with opener.open(req, timeout=300) as r:
+        for raw in r:
+            line = raw.decode().strip()
+            if not line.startswith("data:"):
+                continue
+            ev = json.loads(line[5:])
+            if ev["type"] in ("notice", "error", "refusal"):
+                seen.append(f"{ev['type'].upper()}: {ev.get('text') or ev.get('why') or ''}"[:220])
+            if ev["type"] == "done":
+                break
+    return seen
+
+
+def turn(cid, text):
+    n0 = len(call(f"/chats/{cid}")["messages"])
+    call(f"/chats/{cid}/send", {"text": text})
+    ev = follow(cid)
+    msgs = call(f"/chats/{cid}")["messages"][n0:]
+    print(f"\n>>> {text}")
+    for e in ev:
+        print("    ", e)
+    for m in msgs:
+        c = m["content"]
+        if m["role"] == "assistant":
+            print("   LEAD:", (c.get("text") or "")[:500].replace("\n", " | "), "| calls:", [t["name"] for t in c.get("tool_calls", [])],
+                  "| thinking:", bool((c.get("reasoning") or "").strip()))
+        elif m["role"] == "tool":
+            for r in c["results"]:
+                print("   RESULT:", r["name"], "ERROR" if r["is_error"] else "ok", "|", r["content"][:300].replace("\n", " | "))
+        elif m["role"] == "event":
+            print("   EVENT:", c.get("kind"), c.get("category") or "", "|", (c.get("text") or c.get("why") or "")[:160])
+    return msgs
+
+
+def check(label, cond):
+    print(("ok   " if cond else "FAIL ") + label)
+    if not cond:
+        fails.append(label)
+
+
+def sh(cmd):
+    return subprocess.run(["docker", "exec", N, "sh", "-c", cmd], capture_output=True, text=True).stdout
+
+
+def last_text(msgs):
+    t = [m["content"].get("text", "") for m in msgs if m["role"] == "assistant"]
+    return t[-1] if t else ""
+
+
+try:
+    call("/auth/setup", {"passphrase": "scopelab-test-only-0011"})
+except Exception:
+    call("/auth/login", {"passphrase": "scopelab-test-only-0011"})
+call("/providers/groq/key", {"key": "test-not-a-real-key"})
+call("/providers/claude-code/key", {"key": "test-not-a-real-token"})
+
+# 1. a local lead without the switch: all the tools, no delegate
+cid = call("/chats/new", {"provider": "jan", "model": "mock-local", "tools": ["findings", "web", "team"]})["id"]
+m = turn(cid, "TOOLS")
+t = last_text(m)
+check("local lead without the switch gets the lab tools", "findings__record_finding" in t and "web__web_search" in t)
+check("local lead without the switch has team__ask but no team__delegate", "team__ask" in t and "team__delegate" not in t)
+full = json.loads(sh("tail -1 /tmp/mock_local.jsonl"))["tools_chars"]
+
+# 2. the switch on: only the helper tools, and the note in the system prompt
+call(f"/chats/{cid}/settings", {"tools": ["findings", "web", "team", "via-helpers"]})
+check("settings keep via-helpers", "via-helpers" in call(f"/chats/{cid}")["chat"]["tools"])
+m = turn(cid, "TOOLS")
+t = last_text(m)
+check("switch on: only team__ask and team__delegate", t.strip() == "Offered tools: team__ask, team__delegate")
+log = json.loads(sh("tail -1 /tmp/mock_local.jsonl"))
+check("switch on: system prompt has the helpers note", "don't re-send it to another helper" in log["system_tail"])
+print(f"     tool descriptions sent: {full:,} chars without the switch, {log['tools_chars']:,} with it")
+check("switch on: tool descriptions much smaller", log["tools_chars"] < full / 2)
+
+# 3. hand work to Claude Code: the chat's request goes with it, sources exclude the switch
+m = turn(cid, "LEAN")
+task = json.loads(sh("tail -1 /tmp/mock_agentd.jsonl"))
+check("Claude Code got the task plus the chat's request", "What this is for" in task["task"] and "TOOLS" in task["task"] and "LEAN" in task["task"])
+check("Claude Code got the chat's sources without the switch or team", sorted(task["sources"]) == ["findings", "web"])
+check("lead got Claude Code's report", "OK from mock Claude Code" in last_text(m))
+
+# 4. hand work to an API model with the findings tools
+m = turn(cid, "LEANAPI")
+t = last_text(m)
+check("API helper ran a findings tool and saw the chat's request", "Active project" in t and "lead request attached: True" in t)
+api = [json.loads(x) for x in sh("cat /tmp/mock_api.jsonl").splitlines()]
+check("API helper got only the findings tools", api and all(n.startswith("findings__") for n in api[-1]["tools"]))
+
+# 5. Claude Code flagged: the next hand-off to another helper is blocked
+m = turn(cid, "LEANFLAG")
+res = [r for x in m if x["role"] == "tool" for r in x["content"]["results"]]
+check("first hand-off came back flagged", len(res) >= 1 and "stopped by Anthropic's safeguards" in res[0]["content"])
+check("second hand-off to another helper was blocked", len(res) >= 2 and res[1]["content"].startswith("Not run"))
+check("the flag is in the chat", any(x["role"] == "event" and x["content"].get("kind") == "refusal" for x in m))
+
+# 6. an API helper declines in its reply: flagged, and team__ask is blocked after it
+m = turn(cid, "LEANDECL")
+res = [r for x in m if x["role"] == "tool" for r in x["content"]["results"]]
+check("API helper's decline came back flagged", len(res) >= 1 and "declined the sub-task or was flagged" in res[0]["content"])
+check("team__ask after it was blocked", len(res) >= 2 and res[1]["content"].startswith("Not run"))
+subs = [c for c in call("/chats")["chats"] if c.get("parent") == cid or str(c.get("title", "")).startswith(("↳", "Sub-task"))]
+print("     sub-chats:", [(c["title"][:50], c["model"]) for c in subs])
+
+# 6b. how long the Jan model thinks: medium unless the chat picks low or high (xhigh); stale levels mean medium
+def effort_sent(level):
+    c = call("/chats/new", {"provider": "jan", "model": "mock-local", "tools": ["findings"], **({"effort": level} if level is not None else {})})["id"]
+    turn(c, "TOOLS")
+    return json.loads(sh("tail -1 /tmp/mock_local.jsonl")).get("kwargs")
+check("Jan gets reasoning_effort medium by default", effort_sent(None) == {"reasoning_effort": "medium"})
+check("Jan gets low when the chat picks low", effort_sent("low") == {"reasoning_effort": "low"})
+check("Jan gets xhigh when the chat picks high (xhigh)", effort_sent("xhigh") == {"reasoning_effort": "xhigh"})
+check("a Claude-only level (max) means medium for Jan", effort_sent("max") == {"reasoning_effort": "medium"})
+call(f"/chats/{cid}/settings", {"effort": "low"})
+turn(cid, "TOOLS")
+check("changing the chat's thinking level takes effect", json.loads(sh("tail -1 /tmp/mock_local.jsonl")).get("kwargs") == {"reasoning_effort": "low"})
+
+# 7. a cloud lead ignores the switch: the old helper path, full tools
+cid2 = call("/chats/new", {"provider": "groq", "model": "mock-helper", "tools": ["findings", "team", "via-helpers"]})["id"]
+m = turn(cid2, "TOOLS")
+t = last_text(m)
+check("cloud lead with the switch still gets its own tools and team__delegate", "findings__record_finding" in t and "team__delegate" in t)
+
+print("\nFAILED:" if fails else "\nALL OK", fails)

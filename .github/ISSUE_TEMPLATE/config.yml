@@ -1,0 +1,6 @@
+# Blank issues stay allowed. Security problems go through private reporting, not an issue (see SECURITY.md).
+blank_issues_enabled: true
+contact_links:
+  - name: Report a security problem privately
+    url: https://github.com/jamesccupps/ScopeLab/security/advisories/new
+    about: A way past the scope check or firewall, out of the workbench or sandbox, into the console, or to your keys. Only the maintainer sees it.

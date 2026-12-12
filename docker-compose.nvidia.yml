@@ -1,0 +1,11 @@
+# Adds an NVIDIA graphics card to the Ollama container (Linux; needs the NVIDIA Container Toolkit, which the installer
+# sets up). Used through COMPOSE_FILE=docker-compose.yml:docker-compose.nvidia.yml in .env.
+services:
+  ollama:
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: all
+              capabilities: [gpu]

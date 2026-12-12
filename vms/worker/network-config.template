@@ -1,0 +1,14 @@
+version: 2
+ethernets:
+  lan0:
+    match:
+      macaddress: "{{LAN_MAC}}"
+    set-name: lan0
+    dhcp4: true
+  mgmt0:
+    match:
+      macaddress: "{{MGMT_MAC}}"
+    set-name: mgmt0
+    dhcp4: false
+    addresses: [10.251.0.10/24]
+{{IOT_BLOCK}}

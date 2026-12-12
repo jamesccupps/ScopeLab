@@ -1,0 +1,178 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ScopeLab: your own AI security lab, on your computer</title>
+<meta name="description" content="Free, open source security lab: local or cloud AI models use Kali tools, Ghidra and a sandbox, only against the targets you allow. One-click install.">
+<meta name="theme-color" content="#f4f6f8" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#0b0e13" media="(prefers-color-scheme: dark)">
+<link rel="canonical" href="https://jamesccupps.github.io/ScopeLab/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="James Cupps">
+<meta property="og:title" content="ScopeLab: your own AI security lab, on your computer">
+<meta property="og:description" content="Free and open source. AI models, local or cloud, work with Kali tools, Ghidra, a sandbox VM and a workbench, only against the targets you allow, with every step in an audit log.">
+<meta property="og:url" content="https://jamesccupps.github.io/ScopeLab/">
+<meta property="og:image" content="https://jamesccupps.github.io/ScopeLab/images/social-preview.png">
+<meta property="og:image:width" content="1280">
+<meta property="og:image:height" content="640">
+<meta property="og:image:alt" content="ScopeLab: a chat where an AI model scans an in-scope device with Kali tools, each step on one line">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect x='1' y='1' width='30' height='30' rx='8' fill='%233ccfb4'/%3E%3Cpath d='M16 6l8 3v6c0 5-3.500 9-8 11-4.500-2-8-6-8-11V9z' fill='%230b0e13'/%3E%3C/svg%3E">
+<meta name="color-scheme" content="light dark">
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "SoftwareApplication",
+  "name": "ScopeLab",
+  "description": "A security lab on your own computer: local or cloud AI models work with Kali tools, Ghidra, a sandbox VM, a workbench and web search, only against the targets you allow, with a hash-chained audit log. Installs with one click on Windows, one script on Linux.",
+  "url": "https://jamesccupps.github.io/ScopeLab/",
+  "codeRepository": "https://github.com/jamesccupps/ScopeLab",
+  "downloadUrl": "https://github.com/jamesccupps/ScopeLab/releases/latest",
+  "applicationCategory": "SecurityApplication",
+  "operatingSystem": "Windows 10, Windows 11, Linux",
+  "license": "https://opensource.org/licenses/MIT",
+  "offers": {"@type": "Offer", "price": "0", "priceCurrency": "USD"},
+  "author": {"@type": "Person", "name": "James Cupps", "url": "https://jamesccupps.github.io/"}
+}
+</script>
+<style>
+:root { --bg: #f4f6f8; --card: #ffffff; --text: #141a21; --dim: #56616e; --line: #dde3ea; --accent: #0f8f7a;
+        --accent-text: #ffffff; --shadow: 0 1px 2px rgba(0,0,0,.06), 0 8px 24px rgba(0,0,0,.06); }
+@media (prefers-color-scheme: dark) {
+  :root { --bg: #0b0e13; --card: #131820; --text: #e6ebf1; --dim: #9aa6b4; --line: #222a35; --accent: #3ccfb4;
+          --accent-text: #04211b; --shadow: 0 1px 2px rgba(0,0,0,.4), 0 8px 24px rgba(0,0,0,.35); }
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--text); font: 16px/1.6 "Segoe UI", system-ui, -apple-system, sans-serif; }
+a { color: var(--accent); }
+.wrap { max-width: 1080px; margin: 0 auto; padding: 0 20px; }
+header.hero { padding: 64px 0 28px; text-align: center; }
+.logo { width: 56px; height: 56px; }
+h1 { font-size: 44px; line-height: 1.15; margin: 14px 0 10px; letter-spacing: -.5px; }
+.tagline { font-size: 20px; color: var(--dim); max-width: 780px; margin: 0 auto 26px; }
+.btns { display: flex; gap: 12px; justify-content: center; flex-wrap: wrap; }
+.btn { display: inline-block; padding: 12px 22px; border-radius: 10px; background: var(--accent); color: var(--accent-text);
+       text-decoration: none; font-weight: 600; }
+.btn small { font-weight: 400; opacity: .8; margin-left: 6px; }
+.btn.ghost { background: transparent; color: var(--text); border: 1px solid var(--line); }
+.meta { color: var(--dim); font-size: 14px; margin-top: 12px; }
+.shot { display: block; width: 100%; height: auto; border-radius: 12px; border: 1px solid var(--line); box-shadow: var(--shadow); }
+.caption { color: var(--dim); font-size: 14px; text-align: center; margin: 8px 0 0; }
+section { padding: 44px 0 8px; }
+h2 { font-size: 28px; margin: 0 0 18px; }
+.grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 16px; }
+.card { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 18px 20px; }
+.card h3 { margin: 0 0 6px; font-size: 17px; }
+.card p { margin: 0; color: var(--dim); font-size: 15px; }
+.gallery { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 22px; }
+.gallery figure { margin: 0; }
+.gallery figcaption { color: var(--dim); font-size: 14px; margin-top: 8px; }
+ol li, ul li { margin: 6px 0; }
+code, pre { background: var(--card); border: 1px solid var(--line); border-radius: 6px; font-size: 14px; }
+code { padding: 1px 6px; }
+pre { padding: 12px 14px; overflow-x: auto; }
+pre code { border: 0; padding: 0; background: none; }
+.note { color: var(--dim); font-size: 15px; }
+footer { color: var(--dim); font-size: 14px; padding: 48px 0 40px; text-align: center; }
+@media (max-width: 520px) { h1 { font-size: 34px; } .gallery { grid-template-columns: 1fr; } }
+
+  /* More tools from James Cupps */
+  .jc-more-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; }
+  .jc-more-grid a { display: block; text-decoration: none; background: var(--panel, var(--card, transparent)); border: 1px solid var(--line, rgba(127,127,127,.3));
+                    border-radius: 10px; padding: 14px 16px; color: var(--text, inherit); }
+  .jc-more-grid a:hover { border-color: var(--accent, currentColor); }
+  .jc-more-grid b { display: block; color: var(--accent, inherit); }
+  .jc-more-grid span { color: var(--muted, inherit); font-size: 14px; }
+</style>
+</head>
+<body>
+<header class="hero wrap">
+  <svg class="logo" viewBox="0 0 32 32" aria-hidden="true"><rect x="1" y="1" width="30" height="30" rx="8" fill="#3ccfb4"/><path d="M16 6l8 3v6c0 5-3.500 9-8 11-4.500-2-8-6-8-11V9z" fill="#0b0e13"/></svg>
+  <h1>ScopeLab</h1>
+  <p class="tagline">Your own security lab, on your own computer. AI models work with real tools, <em>only against the targets you allow.</em></p>
+  <div class="btns">
+    <a class="btn" href="https://github.com/jamesccupps/ScopeLab/releases/latest/download/ScopeLab.zip">Download for Windows <small id="ver"></small></a>
+    <a class="btn ghost" href="https://github.com/jamesccupps/ScopeLab/blob/main/docs/install-linux.md">Install on Linux</a>
+    <a class="btn ghost" href="https://github.com/jamesccupps/ScopeLab">Source on GitHub</a>
+  </div>
+  <p class="meta">Free and open source (MIT) · Windows 10/11 or Linux · local models on your graphics card, or cloud models with your own keys</p>
+</header>
+
+<main class="wrap">
+  <img class="shot" src="images/chat.png" alt="A chat: an AI model scans an in-scope device with the Kali tools, each step on one plain line" width="1400" height="900">
+  <p class="caption">A chat at work. The pictures on this page show a made-up demo project, not a real network.</p>
+
+  <section>
+    <h2>A lab where models use real tools</h2>
+    <p>Say what you want ("find out what runs on 192.168.1.50", or drop in a capture, a firmware image or a program) and watch a model work through it, one plain line per step, with the full request and output a click away. What it finds is recorded as it goes.</p>
+    <div class="grid">
+      <div class="card"><h3>Kali tools</h3><p>Port and service scans, web probing and scanning, TLS checks, SQL injection tests, Exploit-DB, capture analysis, firmware unpacking and a shell with the usual tools.</p></div>
+      <div class="card"><h3>Reverse engineering</h3><p>Ghidra, headless: import a program or firmware binary and decompile, cross-reference and search it from the chat.</p></div>
+      <div class="card"><h3>A sandbox for samples</h3><p>Run a program for real in an isolated VM with a fake internet and get back what it did: processes, files, DNS lookups, traffic. ARM and MIPS too.</p></div>
+      <div class="card"><h3>A worker on your network</h3><p>Kali tools with their own address on your LAN, for discovery, UDP device protocols and devices that need to connect back.</p></div>
+      <div class="card"><h3>A workbench</h3><p>An offline Linux box where models write and run code for anything: decoders, parsers, scripts, calculations, charts.</p></div>
+      <div class="card"><h3>Projects, findings, reports</h3><p>Work kept per device or network; any chat and any model picks up where another stopped. Export a report when you're done.</p></div>
+    </div>
+  </section>
+
+  <section>
+    <h2>Models sized to your computer</h2>
+    <div class="gallery">
+      <figure><img width="1400" height="900" class="shot" src="images/models.png" alt="The Local models page: a 12 GB graphics card, and an everyday, an unrestricted and a security-tuned model picked for it" loading="lazy"><figcaption><b>Local models:</b> the installer reads your graphics card; you get an everyday, an unrestricted and a security-tuned pick that fit it, each one click to download.</figcaption></figure>
+      <figure><img width="1400" height="900" class="shot" src="images/targets.png" alt="The Targets page: the devices and networks the tools may touch" loading="lazy"><figcaption><b>Your scope:</b> the tools only touch what's listed here. Models can ask for more; you approve or deny.</figcaption></figure>
+    </div>
+    <p class="note">Cloud models work too: Claude, Gemini, OpenAI, OpenRouter, xAI, DeepSeek, Mistral and Groq with your own keys, and Claude Code, Gemini CLI or Antigravity CLI signed in with your own accounts. A strong lead model can hand legwork to local models and coding agents.</p>
+  </section>
+
+  <section>
+    <h2>Safe by design, not by trust</h2>
+    <ul>
+      <li><b>The scope is enforced twice:</b> every tool call is checked before it runs, and the Kali containers' firewall drops anything else, whatever a model or a command tries. Only you add targets.</li>
+      <li><b>Everything stays on your computer:</b> the console and the tool servers listen on 127.0.0.1 only. The workbench has no network; the coding agents reach only their model's API.</li>
+      <li><b>A record of everything:</b> every tool call, refusal and result goes into a hash-chained audit log, and every file gets its SHA-256 when it arrives.</li>
+      <li><b>Nothing is re-routed behind your back:</b> when a model declines or is flagged, you see why and decide what's next.</li>
+    </ul>
+    <p class="note">Use ScopeLab only on systems you own or have written permission to test.</p>
+  </section>
+
+  <section>
+    <h2>Install</h2>
+    <p><b>Windows 10 or 11:</b></p>
+    <ol>
+      <li><a href="https://github.com/jamesccupps/ScopeLab/releases/latest/download/ScopeLab.zip">Download ScopeLab.zip</a> and unzip it somewhere simple, like <code>C:\ScopeLab</code>.</li>
+      <li>Double-click <b>Install ScopeLab</b>, tick what you want, click Install. It gets WSL 2, Docker Desktop and Ollama for you, builds the lab, downloads a model for your graphics card and opens the console.</li>
+    </ol>
+    <p><b>Linux</b> (Ubuntu 22.04+, Debian 12+):</p>
+    <pre><code>git clone https://github.com/jamesccupps/ScopeLab.git &amp;&amp; cd ScopeLab &amp;&amp; ./install.sh</code></pre>
+    <p class="note">You need a 64-bit computer with virtualization on, 16 GB of memory and about 30 GB of free disk. A graphics card with 8 GB or more makes local models useful. The <a href="https://github.com/jamesccupps/ScopeLab/blob/main/docs/README.md">guide</a> walks through installing, a first project and every part.</p>
+  </section>
+
+  <section aria-labelledby="jc-more">
+    <h2 id="jc-more">More tools from James Cupps</h2>
+    <div class="jc-more-grid">
+      <a href="https://jamesccupps.github.io/PingerPlot/"><b>PingerPlot</b><span>Continuous traceroute: where on the path it goes wrong</span></a>
+      <a href="https://jamesccupps.github.io/HW-Blackbox/"><b>HW Blackbox</b><span>Why did the PC switch off? A black box for Windows</span></a>
+      <a href="https://jamesccupps.github.io/NoteForge/"><b>NoteForge</b><span>Encrypted, offline notes for Windows</span></a>
+      <a href="https://jamesccupps.github.io/Slate/"><b>Slate</b><span>A text editor for files of any size</span></a>
+      <a href="https://jamesccupps.github.io/"><b>Everything else</b><span>Every project, on one page</span></a>
+    </div>
+  </section>
+</main>
+
+<footer class="wrap">
+  ScopeLab is MIT licensed, made by <a href="https://jamesccupps.github.io/">James Cupps</a> · <a href="https://github.com/jamesccupps/ScopeLab">GitHub</a> ·
+  <a href="https://github.com/jamesccupps/ScopeLab/releases">Releases</a> ·
+  <a href="https://github.com/jamesccupps/ScopeLab/blob/main/docs/README.md">Guide</a> ·
+  <a href="https://github.com/jamesccupps/ScopeLab/issues">Report a problem</a>
+</footer>
+
+<script>
+fetch("https://api.github.com/repos/jamesccupps/ScopeLab/releases/latest")
+  .then(function (r) { return r.ok ? r.json() : null; })
+  .then(function (d) { if (d && d.tag_name) document.getElementById("ver").textContent = d.tag_name; })
+  .catch(function () {});
+</script>
+<!-- Cloudflare Web Analytics --><script type='module' src='https://static.cloudflareinsights.com/beacon.min.js' data-cf-beacon='{"token": "f6ece1ad4b974c3dab36135a09e60ca4"}'></script><!-- End Cloudflare Web Analytics -->
+</body>
+</html>

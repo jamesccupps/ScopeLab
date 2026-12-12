@@ -1,0 +1,28 @@
+# ScopeLab LAN worker: the same Kali tool server as on the PC, but on your network itself (host network = the VM's
+# lan0, iot0 and mgmt0). The tool server listens on the management address only; the scope firewall (OUTPUT) covers
+# the whole worker; scope.yaml and active_project are pushed here by the console. Written by vms/worker/setup.ps1.
+name: scopelab-worker
+services:
+  kali:
+    container_name: scopelab-kali-lan
+    image: scopelab-kali:local
+    restart: unless-stopped
+    init: true
+    network_mode: host
+    cap_add:
+      - NET_ADMIN
+      - NET_RAW
+    env_file: .env
+    environment:
+      - SCOPELAB_WORKER=lan
+      - SCOPELAB_BIND=10.251.0.10
+      - SCOPELAB_EXTRA_HOSTS=10.251.0.10:8101
+      - SCOPELAB_LAN_IFACE={{LAN_IFACES}}
+      - SCOPELAB_NMAP_PRIVILEGED=1
+    volumes:
+      - /srv/seclab/scope:/etc/seclab:ro
+      - /srv/seclab/workspace:/workspace
+      - /run/systemd/resolve:/run/systemd/resolve:ro
+      - kali-audit:/var/log/seclab
+volumes:
+  kali-audit:

@@ -1,0 +1,8 @@
+# Runs the Ollama container with an AMD graphics card (Linux, ROCm). Used through
+# COMPOSE_FILE=docker-compose.yml:docker-compose.rocm.yml in .env.
+services:
+  ollama:
+    image: docker.io/ollama/ollama:${SCOPELAB_OLLAMA_TAG:-0.40.22}-rocm
+    devices:
+      - /dev/kfd
+      - /dev/dri

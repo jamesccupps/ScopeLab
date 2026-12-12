@@ -1,0 +1,209 @@
+#cloud-config
+# ScopeLab sandbox: a Linux VM for running samples that must actually run, never on the PC or in a container.
+# First boot (on Hyper-V's Default Switch, for installing): users, tools, fake internet, the detonation script.
+# Afterwards the VM moves to the isolated "scopelab-sandbox" switch: no internet, no LAN, only the PC over SSH.
+# Template: vms/sandbox/setup.ps1 fills in {{...}} and writes the real file next to the VM's disk.
+hostname: scopelab-sandbox
+manage_etc_hosts: true
+users:
+  - name: analyst
+    gecos: ScopeLab analyst
+    shell: /bin/bash
+    groups: [adm, sudo]
+    sudo: "ALL=(ALL) NOPASSWD:ALL"
+    lock_passwd: true
+    ssh_authorized_keys:
+      - {{SSH_KEY}}
+  - name: detonee
+    gecos: runs samples, no privileges
+    shell: /bin/bash
+    lock_passwd: true
+ssh_pwauth: false
+disable_root: true
+# The VM's SSH host key, made on the PC by setup.ps1 so the PC knows it before the first connection.
+ssh_deletekeys: true
+ssh_genkeytypes: []
+ssh_keys:
+  ed25519_private: |
+{{HOST_KEY_PRIVATE}}
+  ed25519_public: {{HOST_KEY_PUBLIC}}
+package_update: true
+package_upgrade: false
+packages:
+  - qemu-user-static
+  - binfmt-support
+  - inetsim
+  - tcpdump
+  - strace
+  - ltrace
+  - gdb
+  - file
+  - binutils
+  - xxd
+  - yara
+  - radare2
+  - upx-ucl
+  - p7zip-full
+  - zip
+  - unzip
+  - inotify-tools
+  - nftables
+  - jq
+  - dnsmasq
+  - linux-cloud-tools-virtual
+write_files:
+  - path: /usr/local/sbin/seclab-netns
+    permissions: "0755"
+    content: |
+      #!/bin/sh
+      # The samples' own network: a namespace whose only neighbour is INetSim (fake DNS, HTTP, SMTP, ...).
+      # No forwarding out of it: a sample can't reach the PC, the internet or anything else.
+      set -e
+      ip netns list | grep -qw det && exit 0
+      ip netns add det
+      ip link add vdet1 type veth peer name vdet0
+      ip link set vdet0 netns det
+      ip addr add 10.99.99.1/24 dev vdet1
+      ip link set vdet1 up
+      ip netns exec det ip link set lo up
+      ip netns exec det ip addr add 10.99.99.2/24 dev vdet0
+      ip netns exec det ip link set vdet0 up
+      ip netns exec det ip route add default via 10.99.99.1
+      mkdir -p /etc/netns/det
+      echo "nameserver 10.99.99.1" > /etc/netns/det/resolv.conf
+      sysctl -qw net.ipv4.ip_forward=0
+  - path: /etc/systemd/system/seclab-netns.service
+    content: |
+      [Unit]
+      Description=ScopeLab sample network namespace
+      Before=inetsim.service
+      After=network-pre.target
+      [Service]
+      Type=oneshot
+      RemainAfterExit=yes
+      ExecStart=/usr/local/sbin/seclab-netns
+      [Install]
+      WantedBy=multi-user.target
+  - path: /etc/nftables.conf
+    permissions: "0755"
+    content: |
+      #!/usr/sbin/nft -f
+      flush ruleset
+      table inet seclab {
+        chain input {
+          type filter hook input priority 0; policy accept;
+          # From the samples' namespace only INetSim's fake services, never SSH or anything else on the VM.
+          iifname "vdet1" tcp dport 22 drop
+        }
+        chain forward {
+          type filter hook forward priority 0; policy drop;
+        }
+      }
+  - path: /etc/dnsmasq.d/seclab.conf
+    content: |
+      # ScopeLab: fake DNS for samples: every name resolves to INetSim (10.99.99.1); every query is logged.
+      listen-address=10.99.99.1
+      bind-interfaces
+      except-interface=lo
+      no-resolv
+      address=/#/10.99.99.1
+      log-queries
+      log-facility=/var/log/seclab-dns.log
+  - path: /etc/systemd/system/dnsmasq.service.d/seclab.conf
+    content: |
+      [Unit]
+      After=seclab-netns.service
+      Requires=seclab-netns.service
+  - path: /usr/local/sbin/detonate
+    permissions: "0755"
+    content: |
+      #!/bin/bash
+      # Run one sample as the unprivileged 'detonee' user, inside the fake-internet namespace, and record
+      # everything: syscalls (strace), traffic (pcap), INetSim's log, files it created or changed, output.
+      # usage: sudo detonate [--rootfs <tar.gz>] <sample> [timeout-seconds] [args...]  -> path of the results archive
+      #   --rootfs: a device's root file system; its own libraries are used for the sample (QEMU_LD_PREFIX)
+      set -u
+      ROOTFS_TAR=""
+      if [ "${1:-}" = "--rootfs" ]; then ROOTFS_TAR="$2"; shift 2; fi
+      SAMPLE="$1"; TIMEOUT="${2:-60}"; shift; [ $# -gt 0 ] && shift
+      [ -f "$SAMPLE" ] || { echo "no such file: $SAMPLE" >&2; exit 2; }
+      RUN="run-$(date -u +%Y%m%d-%H%M%S)"
+      OUT="/srv/results/$RUN"; mkdir -p "$OUT/dropped"
+      /usr/local/sbin/seclab-netns
+      systemctl is-active --quiet inetsim || systemctl restart inetsim
+      pkill -9 -u detonee 2>/dev/null; sleep 0.5
+      find /home/detonee -mindepth 1 -delete 2>/dev/null
+      find /tmp /var/tmp /dev/shm -user detonee -delete 2>/dev/null
+      # Keep the file's own name: programs like busybox decide what to do from it.
+      NAME=$(basename "$SAMPLE" | sed -E 's/^[0-9]{8}-[0-9]{6}-//; s/[^A-Za-z0-9._-]/_/g')
+      [ -n "$NAME" ] || NAME=sample
+      install -o detonee -g detonee -m 0755 "$SAMPLE" "/home/detonee/$NAME"
+      QEMU_ENV=""
+      if [ -n "$ROOTFS_TAR" ]; then
+        mkdir -p /home/detonee/rootfs && chown detonee: /home/detonee/rootfs
+        runuser -u detonee -- tar -xzf "$ROOTFS_TAR" -C /home/detonee/rootfs --no-same-owner 2>/dev/null
+        QEMU_ENV="QEMU_LD_PREFIX=/home/detonee/rootfs"
+        echo "rootfs: $(basename "$ROOTFS_TAR")" > "$OUT/rootfs.txt"
+      fi
+      sha256sum "$SAMPLE" | cut -d' ' -f1 > "$OUT/sample.sha256"
+      file -b "$SAMPLE" > "$OUT/file-type.txt"
+      list() { find /home/detonee /tmp /var/tmp /dev/shm -xdev -type f -printf '%p\t%s\t%T@\n' 2>/dev/null | sort; }
+      list > "$OUT/.before"
+      LOGSTART=$(wc -l < /var/log/inetsim/service.log 2>/dev/null || echo 0)
+      DNSSTART=$(wc -l < /var/log/seclab-dns.log 2>/dev/null || echo 0)
+      tcpdump -q -i vdet1 -U -w "$OUT/traffic.pcap" 2>/dev/null & TD=$!
+      sleep 1
+      START=$(date -u +%FT%TZ)
+      # strace runs as root (so the sample can't touch its log) and starts the sample as detonee (-u).
+      ip netns exec det timeout -s KILL "$TIMEOUT" strace -ff -tt -s 200 -u detonee -o "$OUT/strace" \
+        env -i HOME=/home/detonee USER=detonee PATH=/usr/local/bin:/usr/bin:/bin $QEMU_ENV "/home/detonee/$NAME" "$@" \
+        > "$OUT/stdout.txt" 2> "$OUT/stderr.txt" < /dev/null
+      CODE=$?
+      sleep 2
+      ps -u detonee -o pid,ppid,etime,cmd > "$OUT/still-running.txt" 2>/dev/null
+      pkill -9 -u detonee 2>/dev/null
+      sleep 1; kill "$TD" 2>/dev/null; wait "$TD" 2>/dev/null
+      list > "$OUT/.after"
+      comm -13 "$OUT/.before" "$OUT/.after" | cut -f1 | grep -v -F -x "/home/detonee/$NAME" > "$OUT/files-changed.txt"
+      [ -n "$ROOTFS_TAR" ] && rm -f "$ROOTFS_TAR"
+      if [ -s "$OUT/files-changed.txt" ]; then
+        (cd / && zip -q -P infected -r "$OUT/dropped/dropped-files.zip" -@ < "$OUT/files-changed.txt") 2>/dev/null
+      fi
+      tail -n +"$((LOGSTART + 1))" /var/log/inetsim/service.log > "$OUT/inetsim.log" 2>/dev/null
+      tail -n +"$((DNSSTART + 1))" /var/log/seclab-dns.log > "$OUT/dns.log" 2>/dev/null
+      {
+        echo "sample sha256: $(cat "$OUT/sample.sha256")"
+        echo "file type:     $(cat "$OUT/file-type.txt")"
+        echo "started:       $START   timeout: ${TIMEOUT}s   exit code: $CODE (137 = killed at the timeout)"
+        echo "processes:     $(ls "$OUT"/strace.* 2>/dev/null | wc -l)"
+        echo "programs run:"; grep -h 'execve(' "$OUT"/strace.* 2>/dev/null | grep -o 'execve("[^"]*"' | sort | uniq -c | head -30
+        echo "network calls:"; grep -h -E 'connect\(|sendto\(' "$OUT"/strace.* 2>/dev/null | grep -o -E 'sin_addr=inet_addr\("[^"]*"\)|sin_port=htons\([0-9]*\)' | paste - - | sort | uniq -c | head -30
+        echo "DNS names looked up:"; grep -o -E 'query\[[A-Z]+\] [^ ]+' "$OUT/dns.log" 2>/dev/null | sort | uniq -c | head -30
+        echo "fake services contacted (INetSim):"; grep -o -E '\[[a-z0-9_]+ [0-9]+\] \[[0-9.:]+\] (connect|info: Request URL: .*|recv: (GET|POST|HELO|EHLO|USER|MAIL) .*)' "$OUT/inetsim.log" 2>/dev/null | sed -E 's/ [0-9]+\] \[[0-9.:]+\]/]/' | uniq | head -30
+        echo "files created or changed: $(grep -c . "$OUT/files-changed.txt" 2>/dev/null || echo 0)"; head -30 "$OUT/files-changed.txt"
+        echo "still running at the end:"; tail -n +2 "$OUT/still-running.txt"
+      } > "$OUT/summary.txt"
+      rm -f "$OUT/.before" "$OUT/.after"
+      tar -czf "/srv/results/$RUN.tar.gz" -C /srv/results "$RUN" && chown analyst: "/srv/results/$RUN.tar.gz"
+      echo "/srv/results/$RUN.tar.gz"
+# Switch off when the first-boot setup is done: setup.ps1 waits for that, then isolates the VM.
+power_state:
+  mode: poweroff
+  message: ScopeLab sandbox set up
+  timeout: 30
+  condition: true
+runcmd:
+  - mkdir -p /srv/results /srv/inbox
+  - chown analyst:analyst /srv/results /srv/inbox
+  - chmod 700 /home/detonee
+  - sed -i 's/^#\?service_bind_address.*/service_bind_address 10.99.99.1/; s/^#\?dns_default_ip.*/dns_default_ip 10.99.99.1/' /etc/inetsim/inetsim.conf
+  - sed -i 's/^ENABLED=.*/ENABLED=1/' /etc/default/inetsim || true
+  - sed -i 's/^start_service dns/#start_service dns/' /etc/inetsim/inetsim.conf
+  - systemctl enable dnsmasq.service
+  - systemctl restart dnsmasq.service
+  - systemctl daemon-reload
+  - systemctl enable --now seclab-netns.service
+  - systemctl enable --now nftables.service
+  - systemctl enable inetsim.service
+  - systemctl restart inetsim.service
+  - echo "scopelab sandbox ready" > /etc/seclab-ready

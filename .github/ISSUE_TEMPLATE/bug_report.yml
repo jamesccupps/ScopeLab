@@ -1,0 +1,67 @@
+name: Bug report
+description: Something in ScopeLab doesn't work the way it should
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for taking the time! **Please leave out your targets, addresses, evidence, keys and `.env`.** Made-up addresses like 192.0.2.10 show a problem just as well.
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened?
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What did you expect?
+  - type: textarea
+    id: steps
+    attributes:
+      label: How to make it happen, if you know
+      placeholder: |
+        1. Start a chat with ...
+        2. Ask it to ...
+        3. …
+  - type: input
+    id: version
+    attributes:
+      label: ScopeLab version
+      description: The VERSION file in the ScopeLab folder, or the commit
+      placeholder: "0.9.0"
+    validations:
+      required: true
+  - type: dropdown
+    id: system
+    attributes:
+      label: System
+      options:
+        - Windows 11
+        - Windows 10
+        - Ubuntu
+        - Debian
+        - Other Linux
+    validations:
+      required: true
+  - type: dropdown
+    id: area
+    attributes:
+      label: Where
+      options:
+        - Installing or updating
+        - Chat or a model
+        - Local models page
+        - Kali tools or scope
+        - Workbench
+        - Agents (Claude Code, Gemini CLI, Antigravity)
+        - Ghidra
+        - Sandbox VM
+        - LAN worker VM
+        - Something else
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs
+      description: state/install.log for installs; `docker compose logs console` (or kali, agents...) for the rest. Remove anything private first.
+      render: text

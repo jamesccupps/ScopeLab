@@ -1,0 +1,108 @@
+# Chat, helpers and agents
+
+The **Chat** page is where models do the work. Chats belong to the current project; any number of them, with any
+models, all see the same findings and evidence.
+
+![A chat](images/chat.png)
+
+## Starting a chat
+
+**New chat** (top of the chat list), then pick the provider and model at the top. Write what you want in plain
+words; attach files with the paperclip or by dropping them (they're hashed and saved under the project's samples;
+images go to models that can see them, text goes inline, binaries as a path for the tools).
+
+**Side by side** (next to *New chat*) sends one message to two to four models at once, each in its own chat, shown next to
+each other. Follow-ups go to all of them.
+
+## The chips: which tools a model gets
+
+Under the message box:
+
+| Chip | Tools |
+| --- | --- |
+| Kali (PC) | The Kali tools in the container on your computer: scans, web probing, capture and file analysis, firmware |
+| Kali (LAN) | The same tools on the [LAN worker](lan-worker.md), on your network itself (if installed) |
+| Helpers | Hand sub-tasks to local models or coding agents; ask quick questions to an API model |
+| Findings | The project's record: assets, services, findings, notes, reports, scope requests |
+| Web | Web search through the lab's own search engine, page reading, downloads into the project |
+| Ghidra | Import and decompile programs (if installed) |
+| Sandbox | Run a sample in the [sandbox VM](sandbox.md) (if installed) |
+| Workbench | Write and run code in the offline workbench |
+| Burp | Burp Suite on your computer, if it's running with its MCP extension |
+| Exa (paid) | Exa's web search, with your Exa key (about $0.007 a search) |
+| Workspace files | Read files in the workspace; write in the project's work folder |
+
+Every chip costs room in the model's memory (the tools' descriptions). For local models, turn off what the task
+doesn't need. [All tools](tools.md)
+
+## What you see while it works
+
+- **Each tool step is one line**: what it did, where it ran, how long it took, and the gist of the result. Click it
+  for the full request and output.
+- **The "doing now" bar** above the message box: the current step, elapsed time, and a running scan's latest output.
+- **Thinking** streams live (for models that show it) and folds away when the step is done.
+- **The context meter** in the header: how full the model's memory is. Past 75%, old tool outputs are trimmed (they
+  stay as evidence) and older messages are summarized; **Compact** does it now.
+- **Stop** ends the run. What the model had thought and written so far is kept, so a follow-up ("why did you stop
+  there?") sees it.
+
+## Building things
+
+Every chat's instructions ask models to build the complete thing you asked for (a script, a tool, a program), not a
+simplified demo: real inputs (targets, files, ports, keys as arguments or settings), no placeholders or stand-in
+services unless you ask, tested for real where the chat may (in-scope targets, real files, the workbench, the
+sandbox), and a plain list of what was and wasn't tested. If a model won't build part of it, it says which part and
+why instead of quietly making it smaller.
+
+## The workbench
+
+A Linux box with no network, where models write and run code for anything, security or not: decoders, parsers,
+brute-forcers for data you own, calculations, charts. Python 3.13 with numpy, scipy, pandas, matplotlib, sympy,
+scikit-learn, cryptography, pycryptodome, gmpy2, z3, capstone, unicorn and pwntools; gcc, make, cmake, gdb, Node.js,
+git, jq, sqlite3. `pip install` and `npm install` work (through a proxy that allows only PyPI, PyTorch's index and
+npm); installed packages are kept. Files go in the project's work folder (`workspace/work/<project>/`). It can't
+reach targets (that's the Kali tools' job) and never runs malware samples (that's the sandbox).
+
+## Helpers: models working together
+
+With the **Helpers** chip on, a cloud lead can hand a self-contained sub-task to:
+
+- **a local model** (private and free; good for legwork: reading long outputs, going through many decompiled
+  functions or firmware files), or
+- **a coding agent** (Claude Code, Antigravity CLI or Gemini CLI, if installed and signed in): strong at writing
+  and running scripts and long multi-step work. See [agents](agents.md).
+
+The helper works in its own sub-chat (listed under the lead's chat) with the same tools, scope, firewall and audit
+log, and reports back. Every hand-off carries your own request ("what this is for"), so a helper never gets a task
+stripped of its purpose.
+
+**Quick questions**: the lead can also send up to 12 small, self-contained questions to an API model at once
+(default: Claude Opus at low effort), with workspace files attached by path. Only the short answers come back, which
+keeps a local lead's memory free. They have no tools.
+
+**Tools through helpers** (a chip shown for local models): the local model gets only the hand-off tools and plans;
+helpers (agents with a sign-in, or API models with a key) run every tool step. Useful when a local model's memory is
+small or it's slow at tool use.
+
+## When a model declines, or a provider flags a request
+
+The chat shows it and says why in plain words, and the Timeline records it. Nothing is handed to another model by
+itself: the chat offers to continue with a different model, which happens only when you click. A helper that
+declines or is flagged stops further hand-offs for that turn.
+
+## Claude Code as the lead
+
+With the coding agents installed and Claude Code signed in, pick **Claude Code (your sign-in)**: the whole chat runs
+through Claude Code with your own Claude account. Its session carries on between turns; turns other models had in
+the chat are passed to it as a transcript.
+
+## Hand-offs to chats that aren't connected
+
+For a second opinion from somewhere else (a web chat, a colleague): ask for a **hand-off** ("make a hand-off asking
+whether this firmware's update check can be spoofed"). It writes a self-contained prompt (**Hand-offs** page); paste
+it there, then paste the answer back on that page (*Save answer to the project*). It's saved with the project.
+
+## Deleting chats
+
+The trash button on a chat in the list (on hover; always shown on a phone) deletes the chat, its messages and its
+helper sub-chats for good. Findings, files and the Timeline stay. A running chat must be stopped first.
