@@ -45,8 +45,8 @@ PROVIDERS: dict[str, dict] = {
     # or on the Anthropic key when no sign-in is saved. Full model names pick the version; Claude Code's short names
     # (opus, sonnet, haiku) mean its newest of each. Any other name your plan has can be typed in.
     "claude-code": {"label": "Claude Code (your sign-in)", "kind": "claude-code", "needs_key": False,
-                    "default_models": ["claude-opus-5-5", "claude-opus-5", "claude-sonnet-5-5", "claude-haiku-5-5",
-                                       "opus", "sonnet", "haiku"]},
+                    "default_models": ["claude-opus-5-5", "claude-opus-5", "claude-opus-4-8", "claude-sonnet-5-5",
+                                       "claude-haiku-5-5", "opus", "sonnet", "haiku"]},
 }
 
 # Any provider's address can be overridden (a proxy, or a stand-in model in tests): SCOPELAB_<PROVIDER>_URL.

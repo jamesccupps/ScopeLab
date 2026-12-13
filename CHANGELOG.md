@@ -6,7 +6,15 @@
   hand-offs (Claude Code with your sign-in, on its default model or on Opus 5.5, Opus 5 or Sonnet 5.5; an API
   model; a local model). The console sends every hand-off to the pick; if it isn't ready, nothing is handed off.
   Opus 5 joins the API models for helpers and quick questions.
-- **Claude Code as the lead: pick the exact model** (Opus 5.5, Opus 5, Sonnet 5.5, Haiku 5.5), not only Claude
+- **Edit and send again**: change any of your messages and the chat carries on from it; what came after is kept,
+  folded, as a record no model sees. A flag offers "Edit your message and try again" and "Try again as it was".
+- **Flags keep what the model was doing** when safeguards stopped it (its thinking, text and the step it was
+  starting), shown on the flag for you only; before, the stopped step's thinking was lost.
+- **Claude Code turns say what paid for them**: "your Claude plan, not charged" with your sign-in, or "charged to your
+  Anthropic API key" without one. The dollar figure is Claude Code's estimate at API prices either way.
+- **After a flag, continue with Claude Code on another model** (it was only offered when Claude Code wasn't the
+  one flagged, so the choice fell to API models, which run on the API key's organization, not your Claude sign-in).
+- **Claude Code as the lead: pick the exact model** (Opus 5.5, Opus 5, Opus 4.8, Sonnet 5.5, Haiku 5.5), not only Claude
   Code's newest Opus, Sonnet or Haiku. New Claude Code chats start on Opus 5.5.
 - `SCOPELAB_HELPER_MODEL` and `SCOPELAB_QUICK_MODEL` in `.env` now reach the console (the default helper and the
   quick-question model).

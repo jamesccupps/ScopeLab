@@ -170,7 +170,8 @@ def estimate(system: str, msgs: list, tools: list, ratio: float = 1.0) -> int:
 
 
 def latest_summary(con, chat_id: str) -> dict | None:
-    for r in con.execute("SELECT content FROM chat_messages WHERE chat_id=? AND role='event' ORDER BY id DESC", (chat_id,)):
+    for r in con.execute("SELECT content FROM chat_messages WHERE chat_id=? AND role='event' AND gone IS NULL ORDER BY id DESC",
+                         (chat_id,)):
         c = json.loads(r["content"])
         if c.get("kind") == "compacted":
             return c

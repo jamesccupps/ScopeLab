@@ -63,7 +63,10 @@ export default function Help() {
             (for example Claude Code on Opus 5, or Opus 5.5 through your API key); otherwise the model chooses.</p>
           <p><b>Workbench</b>: models write and run code there (Python, C, Node). Ask for a script, a parser, a chart.</p>
           <p><b>Flags and declines</b>: if a model refuses or its provider flags a request, the chat says why and you decide
-            what's next (e.g. try another model). Nothing is re-routed by itself.</p>
+            what's next (e.g. try another model). Nothing is re-routed by itself. The flag keeps what the model was doing when it
+            was stopped, and offers to edit your message and try again.</p>
+          <p><b>Editing a message</b>: hover over one of your messages and click the pencil to change it and send it again; what
+            came after is folded away as a record that no model sees.</p>
           <p><Doc page="chat.md">More about chats, models and helpers</Doc></p>
         </Section>
 

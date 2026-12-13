@@ -55,6 +55,7 @@ class H(BaseHTTPRequestHandler):
             send({"type": "tool_call", "id": "toolu_mock1", "name": "mcp__scopelab-findings__project_current", "args": {}})
             send({"type": "tool_result", "id": "toolu_mock1", "content": "Active project: demo-device", "is_error": False})
             send({"type": "text", "text": "Now forging the command packet..."})
+            send({"type": "thinking", "text": "MARKER-FLAG-THINK working out the packet layout"})
             send({"type": "refusal", "category": "cyber", "explanation": "This request was declined because it could enable cyber harm.",
                   "cvp": {"type": "individual", "tier": "defense", "reason": "test"}, "model": "claude-opus-5-5"})
             send({"type": "final", "text": "", "is_error": True, "subtype": "error",

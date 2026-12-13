@@ -42,7 +42,9 @@ class H(BaseHTTPRequestHandler):
         with open("/tmp/mock_local.jsonl", "a", encoding="utf-8") as f:
             f.write(json.dumps({"tools": sorted(tools), "system_tail": msgs[0]["content"][-300:], "system": msgs[0]["content"],
                                 "tools_chars": len(json.dumps(req.get("tools", []))),
-                                "kwargs": req.get("chat_template_kwargs")}) + "\n")
+                                "kwargs": req.get("chat_template_kwargs"),
+                                "users": [m["content"] if isinstance(m["content"], str) else json.dumps(m["content"])
+                                          for m in msgs if m["role"] == "user"]}) + "\n")
         last_user = max(i for i, m in enumerate(msgs) if m["role"] == "user")
         user = msgs[last_user]["content"] if isinstance(msgs[last_user]["content"], str) else json.dumps(msgs[last_user]["content"])
         results = [m for m in msgs[last_user + 1:] if m["role"] == "tool"]

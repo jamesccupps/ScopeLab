@@ -155,6 +155,68 @@ call(f"/chats/{cid3}/settings", {"helper": "groq:mock-helper"})
 call(f"/chats/{cid3}/settings", {"provider": "groq", "model": "mock-helper"})  # a cloud lead can't use API helpers
 check("switching to a cloud lead drops an API pick", call(f"/chats/{cid3}/helpers")["helper"] == "")
 
+# 6c. a flag keeps what the model was doing when it was stopped (for the user; no model is sent it)
+flags = []
+for c in call("/chats")["chats"]:
+    if c.get("parent") == cid and "Claude Code" in str(c.get("title")):
+        flags += [x["content"] for x in call(f"/chats/{c['id']}")["messages"] if x["role"] == "event" and x["content"].get("kind") == "refusal"]
+check("a flagged helper's thinking is kept on its flag", any("MARKER-FLAG-THINK" in (f.get("partial") or {}).get("reasoning", "") for f in flags))
+
+
+def edit_turn(c, mid, text):
+    n0 = len(call(f"/chats/{c}")["messages"])
+    call(f"/chats/{c}/edit", {"message_id": mid, "text": text})
+    follow(c)
+    return [m for m in call(f"/chats/{c}")["messages"] if not m.get("gone")][-max(1, len(call(f"/chats/{c}")["messages"]) - n0):]
+
+
+def user_msg(c, text):
+    return next(x for x in call(f"/chats/{c}")["messages"] if x["role"] == "user" and x["content"].get("text") == text and not x.get("gone"))
+
+
+# 6d. edit an earlier message and send it again: the rest is folded away as a record, and no model sees it again
+ce = call("/chats/new", {"provider": "jan", "model": "mock-local", "tools": ["findings"]})["id"]
+turn(ce, "FIRST-ONE")
+turn(ce, "SECOND-ONE")
+edit_turn(ce, user_msg(ce, "SECOND-ONE")["id"], "EDITED-ONE")
+users = json.loads(sh("tail -1 /tmp/mock_local.jsonl")).get("users") or []
+check("after an edit the model gets the edited message, not the replaced one",
+      len(users) == 2 and "FIRST-ONE" in users[0] and "EDITED-ONE" in users[1] and not any("SECOND-ONE" in u for u in users))
+msgs = call(f"/chats/{ce}")["messages"]
+check("the replaced message and its reply are kept, folded", sum(1 for x in msgs if x.get("gone")) >= 2
+      and any(x.get("gone") and x["role"] == "user" and x["content"].get("text") == "SECOND-ONE" for x in msgs))
+gone_id = next(x["id"] for x in msgs if x.get("gone") and x["role"] == "user")
+try:
+    call(f"/chats/{ce}/edit", {"message_id": gone_id, "text": "AGAIN"})
+    check("a replaced message can't be edited again", False)
+except urllib.error.HTTPError as e:
+    check("a replaced message can't be edited again", e.code == 404)
+check("the Timeline records the edit", "Edited an earlier message" in json.dumps(call("/timeline").get("items", [])))
+
+# 6e. Claude Code as the lead: an edit starts a new session, with the chat so far as background; the exact model goes along
+cc = call("/chats/new", {"provider": "claude-code", "model": "claude-opus-5", "tools": ["findings"]})["id"]
+turn(cc, "SESSIONCHECK one")
+m = turn(cc, "SESSIONCHECK two")
+check("Claude Code resumes its session on the next turn", "resumed=sess-" in last_text(m))
+check("Claude Code gets the exact model picked", json.loads(sh("tail -1 /tmp/mock_agentd.jsonl")).get("model") == "claude-opus-5")
+m = edit_turn(cc, user_msg(cc, "SESSIONCHECK two")["id"], "SESSIONCHECK edited")
+t = last_text(m)
+check("after an edit Claude Code starts a new session with the chat so far", "resumed=none" in t and "earlier_turns_passed=True" in t)
+check("a Claude Code turn on the user's sign-in is marked as their plan, not charged",
+      any((x.get("usage") or {}).get("via") == "plan" for x in m if x["role"] == "assistant"))
+
+# 6f. Claude Code flagged on one model: the user can continue with Claude Code on another (same session, new model)
+cf = call("/chats/new", {"provider": "claude-code", "model": "claude-opus-5-5", "tools": ["findings"]})["id"]
+turn(cf, "FLAGME read the firmware")
+first = json.loads(sh("tail -1 /tmp/mock_agentd.jsonl"))
+call(f"/chats/{cf}/retry", {"provider": "claude-code", "model": "claude-opus-5"})
+follow(cf)
+again = json.loads(sh("tail -1 /tmp/mock_agentd.jsonl"))
+check("after a flag, Claude Code carries on on the model the user picked, in its session",
+      first.get("model") == "claude-opus-5-5" and again.get("model") == "claude-opus-5" and bool(again.get("session_id")))
+evs = [x["content"].get("text", "") for x in call(f"/chats/{cf}")["messages"] if x["role"] == "event"]
+check("the chat records the user's choice", any("You chose to continue with claude-opus-5" in e for e in evs))
+
 # 6b. how long the Jan model thinks: medium unless the chat picks low or high (xhigh); stale levels mean medium
 def effort_sent(level):
     c = call("/chats/new", {"provider": "jan", "model": "mock-local", "tools": ["findings"], **({"effort": level} if level is not None else {})})["id"]

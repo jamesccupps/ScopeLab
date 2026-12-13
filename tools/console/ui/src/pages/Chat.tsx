@@ -3,7 +3,7 @@ import DOMPurify from "dompurify";
 import { marked } from "marked";
 import {
   AlertTriangle, Brain, CheckCircle2, ChevronDown, ChevronRight, Columns2, ExternalLink, FileIcon, Loader2,
-  List, MessageSquarePlus, Octagon, Paperclip, Plus, RefreshCw, Repeat2, Send, Shrink, Square, TimerOff, Trash2, Upload, Users, X, XCircle,
+  List, MessageSquarePlus, Octagon, Paperclip, Pencil, Plus, RefreshCw, Repeat2, RotateCcw, Send, Shrink, Square, TimerOff, Trash2, Upload, Users, X, XCircle,
 } from "lucide-react";
 import { api, fmtBytes, fmtTime, site } from "../api";
 import { Empty, Modal, useData, useToast } from "../ui";
@@ -122,10 +122,17 @@ function TurnUsage({ msgs }: { msgs: any[] }) {
   }
   const steps = as.reduce((n, m) => n + (Array.isArray(m.content) ? m.content.filter((b: any) => b.type === "tool_use" && !normTool(b.name).hidden).length
     : (m.content?.tool_calls || []).filter((t: any) => !normTool(t.name).hidden).length), 0);
+  // Claude Code reports a cost at API prices however it signed in: say whether anything was actually charged.
+  const via = as.map((m) => m.usage?.via).find(Boolean);
+  const cc = as.some((m) => m.provider === "claude-code" || m.provider === "agent");
+  const costText = !cost ? "" : via === "plan" ? ` · your Claude plan, not charged (≈$${cost.toFixed(2)} at API prices)`
+    : via === "api" ? ` · ≈$${cost.toFixed(3)} charged to your Anthropic API key`
+    : cc ? ` · ≈$${cost.toFixed(3)} at API prices (Claude Code's estimate; with your Claude sign-in it isn't charged)`
+    : ` · ≈$${cost.toFixed(3)} at API prices`;
   return (
     <div className="turn-usage">
       {last.model}{steps ? ` · ${steps} step${steps === 1 ? "" : "s"}` : ""}{inp ? ` · ${inp.toLocaleString()} in / ${out.toLocaleString()} out` : ""}
-      {cached ? ` · ${cached.toLocaleString()} cached` : ""}{cost ? ` · ≈$${cost.toFixed(3)} at API prices` : ""} · {fmtTime(last.created, false)}
+      {cached ? ` · ${cached.toLocaleString()} cached` : ""}{costText} · {fmtTime(last.created, false)}
     </div>
   );
 }
@@ -144,7 +151,67 @@ function AttachmentChips({ items, onRemove }: { items: any[]; onRemove?: (id: nu
   );
 }
 
-function Thread({ messages, providers, onRetry, liveTools }: { messages: any[]; providers?: any[]; onRetry?: (provider: string, model: string) => Promise<void>; liveTools?: Record<string, any> }) {
+/** One of the user's messages; with `onEdit`, it can be edited and sent again (the chat carries on from it). */
+function UserMsg({ m, onEdit, editing, setEditing }: { m: any; onEdit?: (id: number, text: string) => Promise<boolean>; editing: boolean; setEditing: (on: boolean) => void }) {
+  const [text, setText] = useState(m.content.text || "");
+  const [busy, setBusy] = useState(false);
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => { if (editing) { setText(m.content.text || ""); ref.current?.scrollIntoView({ block: "center", behavior: "smooth" }); } }, [editing]);
+  const send = async () => {
+    if (!onEdit || !text.trim()) return;
+    setBusy(true);
+    const ok = await onEdit(m.id, text.trim());
+    setBusy(false);
+    if (ok) setEditing(false);
+  };
+  const atts = m.content.attachments?.length > 0 && <div style={{ marginBottom: 6 }}><AttachmentChips items={m.content.attachments} /></div>;
+  if (editing && onEdit)
+    return (
+      <div className="msg user" ref={ref}>
+        <div className="bubble editing">
+          {atts}
+          <textarea className="textarea" value={text} autoFocus rows={Math.min(14, Math.max(3, text.split("\n").length + 1))}
+            onChange={(e) => setText(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); send(); }
+              if (e.key === "Escape") setEditing(false);
+            }} />
+          <div className="tiny muted mt">Sending folds everything after this message away (kept as a record; no model sees it again), and the chat carries on from here.</div>
+          <div className="row mt" style={{ gap: 6, justifyContent: "flex-end" }}>
+            <button className="btn sm" onClick={() => setEditing(false)}>Cancel</button>
+            <button className="btn primary sm" disabled={busy || !text.trim()} onClick={send}><Send size={12} /> Send</button>
+          </div>
+        </div>
+      </div>
+    );
+  return (
+    <div className="msg user" ref={ref}>
+      {onEdit && (
+        <div className="msg-actions">
+          <button className="btn ghost sm" title="Edit this message and send it again" onClick={() => setEditing(true)}><Pencil size={12} /></button>
+        </div>
+      )}
+      <div className="bubble">{atts}{m.content.text}</div>
+    </div>
+  );
+}
+
+/** What a flagged reply was doing when safeguards stopped it: shown for the user, never sent to a model. */
+function FlaggedWork({ p }: { p: any }) {
+  if (!p || !(p.reasoning || p.text || p.calls?.length)) return null;
+  const calls = (p.calls || []).map((n: string) => { const t = normTool(n); return t.src ? `${t.tool} (${t.src})` : n; });
+  return (
+    <details className="mt flag-work">
+      <summary>What it was doing when it was stopped{calls.length ? `: starting ${calls.join(", ")}` : ""}</summary>
+      <div className="tiny muted mt">Incomplete, so it's kept here for you only: no model is sent it.</div>
+      {p.reasoning && <Reasoning text={p.reasoning} />}
+      {p.text && <div className="md mt" dangerouslySetInnerHTML={md(p.text)} />}
+    </details>
+  );
+}
+
+function Thread({ messages, providers, onRetry, onEdit, liveTools }: { messages: any[]; providers?: any[]; onRetry?: (provider: string, model: string) => Promise<void>; onEdit?: (id: number, text: string) => Promise<boolean>; liveTools?: Record<string, any> }) {
+  const [editing, setEditing] = useState<number | null>(null);
   const results = useMemo(() => {
     const map: Record<string, any> = {};
     for (const m of messages) if (m.role === "tool") for (const r of m.content.results) map[r.tool_call_id] = r;
@@ -154,15 +221,33 @@ function Thread({ messages, providers, onRetry, liveTools }: { messages: any[]; 
   const activeFlag = useMemo(() => {
     for (let i = messages.length - 1; i >= 0; i--) {
       const m = messages[i];
+      if (m.gone) continue;
       if (m.role === "event" && m.content.kind === "refusal") return m.id;
       if (m.role === "user" || m.role === "assistant" || (m.role === "event" && m.content.kind === "model")) return null;
     }
     return null;
   }, [messages]);
-  // A model's consecutive messages (its text, steps and their results) form one turn.
+  // The user message that started the flagged turn: the flag offers to edit it, or send it again as it was.
+  const flagAsk = useMemo(() => {
+    if (activeFlag == null) return null;
+    let ask: any = null;
+    for (const m of messages) {
+      if (m.id === activeFlag) break;
+      if (!m.gone && m.role === "user") ask = m;
+    }
+    return ask;
+  }, [messages, activeFlag]);
+  // A model's consecutive messages (its text, steps and their results) form one turn; messages an edit replaced are
+  // folded together as one record.
   const groups = useMemo(() => {
     const out: any[] = [];
     for (const m of messages) {
+      if (m.gone) {
+        const last = out[out.length - 1];
+        if (last && last.gone === m.gone) last.msgs.push(m);
+        else out.push({ gone: m.gone, key: `g${m.id}`, msgs: [m] });
+        continue;
+      }
       if (m.role === "assistant" || m.role === "tool") {
         const last = out[out.length - 1];
         if (last && last.turn) last.msgs.push(m);
@@ -173,14 +258,7 @@ function Thread({ messages, providers, onRetry, liveTools }: { messages: any[]; 
   }, [messages]);
   const renderOne = (m: any) => {
         if (m.role === "user")
-          return (
-            <div key={m.id} className="msg user">
-              <div className="bubble">
-                {m.content.attachments?.length > 0 && <div style={{ marginBottom: 6 }}><AttachmentChips items={m.content.attachments} /></div>}
-                {m.content.text}
-              </div>
-            </div>
-          );
+          return <UserMsg key={m.id} m={m} onEdit={onEdit} editing={editing === m.id} setEditing={(on) => setEditing(on ? m.id : null)} />;
         if (m.role === "event") {
           const e = m.content;
           if (e.kind === "refusal")
@@ -190,8 +268,17 @@ function Thread({ messages, providers, onRetry, liveTools }: { messages: any[]; 
                 {e.why && <div className="mt"><b>Why:</b> {e.why}</div>}
                 {e.text && <div className="mt">{e.text}</div>}
                 {e.cvp && <div className="mt"><b>Your account's Cyber Verification Program status:</b> <span className="mono">{cvpText(e.cvp)}</span></div>}
+                <FlaggedWork p={e.partial} />
                 <div className="mt muted">Flagged and recorded in the Timeline. Nothing was sent to another model: that's your call. You can add context
                   (which device, that it's yours and in scope, what you're trying to learn), split the step into smaller ones, or continue with another model.</div>
+                {m.id === activeFlag && onEdit && flagAsk && (
+                  <div className="row wrap mt" style={{ gap: 6 }}>
+                    <button className="btn sm" onClick={() => setEditing(flagAsk.id)}><Pencil size={12} /> Edit your message and try again</button>
+                    <button className="btn sm" onClick={() => onEdit(flagAsk.id, flagAsk.content.text || "")}
+                      title="Send your message again as it was, to the chat's model (this flag and what came after it are folded away, kept as a record)">
+                      <RotateCcw size={12} /> Try again as it was</button>
+                  </div>
+                )}
                 {m.id === activeFlag && onRetry && providers && <RetryPicker flagged={e.model} providers={providers} onRetry={onRetry} />}
               </div>
             );
@@ -226,7 +313,12 @@ function Thread({ messages, providers, onRetry, liveTools }: { messages: any[]; 
   };
   return (
     <>
-      {groups.map((g: any) => g.turn ? (
+      {groups.map((g: any) => g.gone ? (
+        <details key={g.key} className="callout small gone-block">
+          <summary><RotateCcw size={12} /> Before your edit: {g.msgs.length} message{g.msgs.length === 1 ? "" : "s"}, kept as a record (no model sees them)</summary>
+          <div className="gone-thread"><Thread messages={g.msgs.map((m: any) => ({ ...m, gone: null }))} providers={providers} /></div>
+        </details>
+      ) : g.turn ? (
         <div key={g.key} className="msg assistant">
           {g.msgs.map(parts)}
           <TurnUsage msgs={g.msgs} />
@@ -450,27 +542,44 @@ function cvpText(c: any): string {
   return Object.entries(c).filter(([, v]) => v != null && v !== "").map(([k, v]) => `${k}: ${typeof v === "object" ? JSON.stringify(v) : v}`).join(" · ");
 }
 
-/** After a flag: suggest other models. Nothing switches until the user clicks. */
+// Claude Code's models offered after a flag, newest first (providers.py lists the same for the lead).
+const CC_RETRY_MODELS = ["claude-opus-5-5", "claude-opus-5", "claude-opus-4-8", "claude-sonnet-5-5"];
+
+/** After a flag: suggest other models. Nothing switches until the user clicks. When Claude Code was flagged, it's
+ *  offered again on another model: it runs on the user's Claude sign-in (where their Cyber Verification Program status
+ *  applies), which API keys don't share. */
 function RetryPicker({ flagged, providers, onRetry }: { flagged: string; providers: any[]; onRetry: (provider: string, model: string) => Promise<void> }) {
   const usable = providers.filter((p) => p.usable);
   const cc = usable.find((p) => p.kind === "claude-code");
   const fromCC = /claude code/i.test(flagged || "");
+  // "Claude Code (claude-opus-5-5)" -> claude-opus-5-5; Claude Code's own default and "opus" mean its newest Opus
+  const said = ((flagged || "").match(/\(([^()]+)\)\s*$/) || [])[1] || "";
+  const flaggedModel = !fromCC ? "" : ["", "default", "opus"].includes(said) ? CC_RETRY_MODELS[0] : said;
+  const after = CC_RETRY_MODELS.indexOf(flaggedModel);
+  const [ccModel, setCcModel] = useState(fromCC ? CC_RETRY_MODELS[after + 1] || CC_RETRY_MODELS.find((m) => m !== flaggedModel) || CC_RETRY_MODELS[0] : CC_RETRY_MODELS[0]);
   const [pick, setPick] = useState<any>({ provider: (usable.find((p) => p.id === "anthropic") || usable[0])?.id || "", model: "" });
   const [busy, setBusy] = useState(false);
   const go = async (provider: string, model: string) => { setBusy(true); try { await onRetry(provider, model); } finally { setBusy(false); } };
   return (
     <div className="retry-pick mt">
       <div className="small"><b>Continue with another model</b> <span className="muted">(it picks up from the last step; you choose, nothing switches by itself)</span></div>
-      <div className="row wrap mt" style={{ gap: 6 }}>
-        {cc && !fromCC && (
-          <button className="btn primary sm" disabled={busy} onClick={() => go(cc.id, "claude-opus-5-5")}
+      {cc && (
+        <div className="row wrap mt" style={{ gap: 6 }}>
+          <button className="btn primary sm" disabled={busy || ccModel === flaggedModel} onClick={() => go(cc.id, ccModel)}
             title="Claude Code in the agents container, signed in as you: your Claude plan, where your Cyber Verification Program status applies">
-            Claude Code, signed in as you (Opus 5.5)
+            Continue with Claude Code, signed in as you, on
           </button>
-        )}
+          <select className="select" style={{ width: 180 }} value={ccModel} onChange={(e) => setCcModel(e.target.value)}>
+            {CC_RETRY_MODELS.map((m) => <option key={m} value={m} disabled={m === flaggedModel}>{m}{m === flaggedModel ? " (flagged)" : ""}</option>)}
+          </select>
+        </div>
+      )}
+      <div className="row wrap mt" style={{ gap: 6 }}>
         <ModelPicker value={pick} providers={usable} onChange={(p) => setPick({ ...pick, ...p })} />
         <button className="btn sm" disabled={busy || !pick.provider || !pick.model} onClick={() => go(pick.provider, pick.model)}>Continue with this model</button>
       </div>
+      {cc && <div className="tiny muted mt">Claude Code runs on your Claude sign-in, where your Cyber Verification Program status applies. API
+        models run on your API key's organization, which may not have that status, so they can decline what Claude Code allows.</div>}
     </div>
   );
 }
@@ -694,6 +803,15 @@ function SingleChat({ id, providers, onChanged }: { id: string; providers: any[]
       return true;
     } catch (e: any) { toast(e.message, "error"); return false; }
   };
+  const edit = async (messageId: number, text: string) => {
+    try {
+      await api(`/chats/${id}/edit`, { body: { message_id: messageId, text } });
+      await load();
+      follow();
+      onChanged();
+      return true;
+    } catch (e: any) { toast(e.message, "error"); return false; }
+  };
   const retry = async (provider: string, model: string) => {
     try {
       await api(`/chats/${id}/retry`, { body: { provider, model } });
@@ -738,7 +856,8 @@ function SingleChat({ id, providers, onChanged }: { id: string; providers: any[]
             firmware image and ask about it. The model knows the project, the scope rules and the tools.
           </div>
         )}
-        <Thread messages={data.messages} providers={providers} onRetry={!live && !data.chat.running ? retry : undefined} liveTools={live?.tools} />
+        <Thread messages={data.messages} providers={providers} onRetry={!live && !data.chat.running ? retry : undefined}
+          onEdit={!live && !data.chat.running && data.chat.provider !== "agent" ? edit : undefined} liveTools={live?.tools} />
         <LiveTurn live={live} saved={savedIds} />
         <div ref={endRef} />
       </div>

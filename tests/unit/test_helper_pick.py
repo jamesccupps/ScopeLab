@@ -28,9 +28,10 @@ def test_labels():
 def test_menu_offers_claude_code_once_per_model():
     choices = team.helper_choices(["agent:claude-code", "anthropic:claude-opus-5", "jan:m"])
     assert [c["id"] for c in choices] == ["agent:claude-code", "agent:claude-code@claude-opus-5-5",
-                                          "agent:claude-code@claude-opus-5", "agent:claude-code@claude-sonnet-5-5",
-                                          "anthropic:claude-opus-5", "jan:m"]
-    assert [c["kind"] for c in choices] == ["agent"] * 4 + ["api", "local"]
+                                          "agent:claude-code@claude-opus-5", "agent:claude-code@claude-opus-4-8",
+                                          "agent:claude-code@claude-sonnet-5-5", "anthropic:claude-opus-5", "jan:m"]
+    assert [c["kind"] for c in choices] == ["agent"] * 5 + ["api", "local"]
+    assert choices[3]["label"] == "Claude Code (Opus 4.8)"
     assert choices[0]["label"] == "Claude Code (its default model)"
 
 
@@ -104,6 +105,6 @@ def test_claude_code_lead_offers_exact_models():
     import providers
     models = asyncio.run(providers.list_models("claude-code"))
     # exact versions first (what the user picks between), Claude Code's own short names still there for older chats
-    assert models[:4] == ["claude-opus-5-5", "claude-opus-5", "claude-sonnet-5-5", "claude-haiku-5-5"]
+    assert models[:5] == ["claude-opus-5-5", "claude-opus-5", "claude-opus-4-8", "claude-sonnet-5-5", "claude-haiku-5-5"]
     assert {"opus", "sonnet", "haiku"} <= set(models)
     assert set(team.CLAUDE_CODE_MODELS) <= set(models)  # the Helper menu's Claude Code models work as a lead too

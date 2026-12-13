@@ -120,8 +120,8 @@ async def tool_helpers() -> list[str]:
 # A helper is provider:model ("anthropic:claude-opus-5-5", "jan:...") or agent:<agent>, optionally with the agent's
 # model after "@" ("agent:claude-code@claude-opus-5"). The menu offers Claude Code with these models besides its own
 # default; any other model name works through SCOPELAB_HELPER_MODEL.
-CLAUDE_CODE_MODELS = ("claude-opus-5-5", "claude-opus-5", "claude-sonnet-5-5")
-CLAUDE_NAMES = {"claude-fable-5-2": "Fable 5.2", "claude-opus-5-5": "Opus 5.5", "claude-opus-5": "Opus 5",
+CLAUDE_CODE_MODELS = ("claude-opus-5-5", "claude-opus-5", "claude-opus-4-8", "claude-sonnet-5-5")
+CLAUDE_NAMES = {"claude-fable-5-2": "Fable 5.2", "claude-opus-5-5": "Opus 5.5", "claude-opus-5": "Opus 5", "claude-opus-4-8": "Opus 4.8",
                 "claude-sonnet-5-5": "Sonnet 5.5", "claude-haiku-5-5": "Haiku 5.5"}
 _AGENT_MODEL = re.compile(r"[A-Za-z0-9][A-Za-z0-9._\-\[\]]{0,79}")
 
@@ -227,7 +227,7 @@ def lead_context(parent: dict) -> str:
     helper sees what the work is for and never gets a task stripped of its purpose."""
     import chat as chatmod
     with chatmod.db() as con:
-        rows = con.execute("SELECT content FROM chat_messages WHERE chat_id=? AND role='user' ORDER BY id",
+        rows = con.execute("SELECT content FROM chat_messages WHERE chat_id=? AND role='user' AND gone IS NULL ORDER BY id",
                            (parent["id"],)).fetchall()
     said = []
     for r in rows:
@@ -453,7 +453,8 @@ async def run_agent(parent: dict, args: dict, parent_run, agent: str) -> tuple[s
         await run.emit({"type": "done"})
         raise
     final, report, used, logs = res["final"], res["report"], res["used"], res["logs"]
-    flagged = record_refusal(cid, res, name, parent["project"], f"chat {parent['id'][:8]} ({name} for {parent['model']})")
+    flagged = record_refusal(cid, res, name, parent["project"], f"chat {parent['id'][:8]} ({name} for {parent['model']})",
+                             {"reasoning": res.get("thinking") or ""})
     with chatmod.db() as con:
         if report:
             chatmod._save(con, cid, "assistant", "neutral", {"text": report, "tool_calls": []}, "agent", agent)
@@ -482,9 +483,10 @@ async def run_agent(parent: dict, args: dict, parent_run, agent: str) -> tuple[s
 _REFUSAL_TEXT = re.compile(r"Usage Policy|declined because it could|unable to respond to this request|Safeguards stopped", re.I)
 
 
-def record_refusal(cid: str, res: dict, name: str, project: str, actor: str) -> str:
+def record_refusal(cid: str, res: dict, name: str, project: str, actor: str, partial: dict | None = None) -> str:
     """A safeguards stop in an agent's run (its stream said stop_reason refusal, or its error says so): save it as a
-    flag in the chat and the Timeline. Returns the category ("" if there was none)."""
+    flag in the chat and the Timeline. `partial`: what the agent had written and thought that isn't saved elsewhere,
+    kept on the flag for the user. Returns the category ("" if there was none)."""
     import chat as chatmod
     ref = res.get("refusal")
     err = str((res.get("final") or {}).get("error") or "") + " " + str((res.get("final") or {}).get("text") or "")
@@ -497,6 +499,8 @@ def record_refusal(cid: str, res: dict, name: str, project: str, actor: str) -> 
     cvp = ref.get("cvp")
     if cvp:
         note["cvp"] = cvp
+    if partial := chatmod.flagged_partial(partial or {}):
+        note["partial"] = partial
     with chatmod.db() as con:
         chatmod._save(con, cid, "event", "neutral", note, "claude-code", name)
         store.event(con, actor, "chat", f"{name} was stopped by safeguards (category: {cat})", note, proj=project)
@@ -810,11 +814,15 @@ async def lead_turn(run, chat: dict) -> None:
             continue
         break
     final, report = res["final"], res["report"]
-    flagged = record_refusal(cid, res, f"Claude Code ({model or 'default'})", chat["project"], f"chat {cid[:8]} (Claude Code)")
+    flagged = record_refusal(cid, res, f"Claude Code ({model or 'default'})", chat["project"], f"chat {cid[:8]} (Claude Code)",
+                             None if report else {"reasoning": res.get("thinking") or ""})
     with chatmod.db() as con:
         usage = None
         if isinstance((final or {}).get("cost_usd"), (int, float)):
-            usage = {"cost_usd": final["cost_usd"], "turns": final.get("turns")}
+            # Claude Code reports what the run would cost at API prices whichever way it signed in; "via" says which
+            # paid for it: the user's Claude plan (no charge) or the Anthropic API key (charged)
+            usage = {"cost_usd": final["cost_usd"], "turns": final.get("turns"),
+                     "via": "plan" if creds.get("claude_oauth_token") else "api"}
         if report:
             chatmod._save(con, cid, "assistant", "neutral", {"text": report, **({"reasoning": res["thinking"]} if res.get("thinking") else {}),
                                                             "tool_calls": []}, "claude-code", model or "default", usage)

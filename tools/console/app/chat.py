@@ -155,6 +155,25 @@ def _cut_text(c: dict) -> str:
     return "\n\n".join(parts)
 
 
+def flagged_partial(content) -> dict:
+    """What a reply had produced when safeguards stopped it: its thinking, text and the tool calls it was starting. Kept
+    on the flag in the chat, for the user only: it's incomplete, so no model is sent it (Anthropic says to discard it)."""
+    if isinstance(content, list):
+        blocks = [b for b in content if isinstance(b, dict)]
+        thinking = "".join(b.get("thinking") or "" for b in blocks if b.get("type") == "thinking")
+        text = "".join(b.get("text") or "" for b in blocks if b.get("type") == "text")
+        calls = [b.get("name") or "" for b in blocks if b.get("type") == "tool_use"]
+    else:
+        c = content if isinstance(content, dict) else {}
+        thinking, text = str(c.get("reasoning") or ""), str(c.get("text") or "")
+        calls = [str(t.get("name") or "") for t in c.get("tool_calls") or [] if isinstance(t, dict)]
+    out = {"reasoning": thinking.strip()[-FLAG_KEEP:], "text": text.strip()[-FLAG_KEEP:], "calls": [n for n in calls if n]}
+    return {k: v for k, v in out.items() if v}
+
+
+FLAG_KEEP = 30_000  # characters of a flagged reply's thinking and text kept on the flag
+
+
 def _partial_step(run) -> dict | None:
     """What the model streamed in the step under way and isn't saved yet (for the user's Stop)."""
     since = 0
@@ -200,6 +219,9 @@ def db():
         con.execute("ALTER TABLE chats ADD COLUMN agent_upto INTEGER")  # ... and the last message it has seen
     if "helper" not in {r[1] for r in con.execute("PRAGMA table_info(chats)")}:
         con.execute("ALTER TABLE chats ADD COLUMN helper TEXT")  # the helper the user picked (team.split_helper); "" = the lead picks
+    if "gone" not in {r[1] for r in con.execute("PRAGMA table_info(chat_messages)")}:
+        # set when the user edits an earlier message: these messages stay as a folded record; no model sees them again
+        con.execute("ALTER TABLE chat_messages ADD COLUMN gone TEXT")
     return con
 
 
@@ -360,7 +382,8 @@ def conversation_rows(con, chat_id: str) -> list[dict]:
     """The messages a model sees: user, assistant and tool rows, minus Claude replies that a safeguards flag cut off
     (older chats may still hold them; they're incomplete and can't be replayed)."""
     rows = [dict(r) for r in con.execute(
-        "SELECT * FROM chat_messages WHERE chat_id=? AND role IN ('user','assistant','tool','event') ORDER BY id", (chat_id,))]
+        "SELECT * FROM chat_messages WHERE chat_id=? AND role IN ('user','assistant','tool','event') AND gone IS NULL ORDER BY id",
+        (chat_id,))]
     out = []
     for i, r in enumerate(rows):
         if r["role"] == "event":
@@ -662,6 +685,8 @@ async def run_chat(run: Run) -> None:
                 note = {"kind": "refusal", "category": cat, "text": turn.refusal.get("explanation") or "",
                         "why": DECLINE_WHY.get(cat, "The model declined; it gave no category."), "model": model,
                         "soft": cat == "in its reply"}
+                if not note["soft"] and (partial := flagged_partial(turn.content)):
+                    note["partial"] = partial
                 with db() as con:
                     _save(con, chat_id, "event", "neutral", note, provider, model)
                     store.event(con, actor, "chat", f"{model} declined a request (category: {note['category']})", note, proj=chat["project"])
@@ -782,7 +807,8 @@ def _close_pending(chat_id: str, pending: list, why: str) -> None:
     if not pending:
         return
     with db() as con:
-        last = con.execute("SELECT role FROM chat_messages WHERE chat_id=? AND role IN ('assistant','tool') ORDER BY id DESC LIMIT 1",
+        last = con.execute("SELECT role FROM chat_messages WHERE chat_id=? AND role IN ('assistant','tool') AND gone IS NULL "
+                           "ORDER BY id DESC LIMIT 1",
                            (chat_id,)).fetchone()
         if last and last["role"] == "assistant":
             _save(con, chat_id, "tool", "neutral", {"results": [
@@ -1060,6 +1086,51 @@ async def chat_helpers(request: Request):
                          "default_label": team.helper_label(default) if default else ""})
 
 
+async def chat_edit(request: Request):
+    """Edit one of the user's earlier messages and send it again (or send it again as it was). The messages from there
+    on stay in the chat, folded, as a record, and no model sees them again. Claude Code as the lead starts a new session
+    (its old one holds the replaced turns); the chat so far goes to it as background."""
+    cid = request.path_params["cid"]
+    b = await request.json()
+    text = str(b.get("text", "")).strip()
+    try:
+        mid = int(b.get("message_id"))
+    except (TypeError, ValueError):
+        return err("Pick the message to edit.")
+    if not text:
+        return err("Write a message first.")
+    if (run := RUNS.get(cid)) and not run.done:
+        return err("This chat is still working. Stop it or wait.", 409)
+    with db() as con:
+        chat = con.execute("SELECT * FROM chats WHERE id=?", (cid,)).fetchone()
+        if not chat:
+            return err("No such chat.", 404)
+        if chat["provider"] == "agent":
+            return err("This is the record of an agent's sub-task. Continue in the lead chat it belongs to.")
+        row = con.execute("SELECT * FROM chat_messages WHERE id=? AND chat_id=? AND role='user' AND gone IS NULL",
+                          (mid, cid)).fetchone()
+        if not row:
+            return err("That message can't be edited: it isn't one of yours in this chat, or it was replaced already.", 404)
+        try:
+            _check_ready(chat["provider"])
+        except ValueError as e:
+            return err(str(e))
+        old = json.loads(row["content"])
+        files = [a["file_id"] for a in old.get("attachments") or [] if a.get("file_id")]
+        n = con.execute("UPDATE chat_messages SET gone=? WHERE chat_id=? AND id>=? AND gone IS NULL",
+                        (store.now(), cid, mid)).rowcount
+        con.execute("UPDATE chats SET agent_session=NULL, agent_upto=NULL WHERE id=?", (cid,))
+        what = "Sent an earlier message again" if text == str(old.get("text") or "").strip() else "Edited an earlier message and sent it"
+        short = re.sub(r"\s+", " ", text)[:200]
+        store.event(con, ACTOR, "chat", f"{what} ({n} message{'s' if n != 1 else ''} from there on folded away, kept as a "
+                    f"record): {short}", {"chat_id": cid, "message_id": mid, "folded": n}, proj=chat["project"])
+        try:
+            run_id = _start(con, cid, text, files)
+        except ValueError as e:
+            return err(str(e))
+    return JSONResponse({"run": run_id})
+
+
 async def chat_send(request: Request):
     cid = request.path_params["cid"]
     b = await request.json()
@@ -1094,7 +1165,8 @@ async def chat_retry(request: Request):
             _check_ready(provider)
         except ValueError as e:
             return err(str(e))
-        last = con.execute("SELECT role FROM chat_messages WHERE chat_id=? AND role IN ('user','assistant','tool') ORDER BY id DESC LIMIT 1",
+        last = con.execute("SELECT role FROM chat_messages WHERE chat_id=? AND role IN ('user','assistant','tool') AND gone IS NULL "
+                           "ORDER BY id DESC LIMIT 1",
                            (cid,)).fetchone()
         if not last:
             return err("There's nothing to continue yet: send a message.")

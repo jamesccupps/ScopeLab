@@ -103,14 +103,31 @@ The chat shows it and says why in plain words, and the Timeline records it. Noth
 itself: the chat offers to continue with a different model, which happens only when you click. A helper that
 declines or is flagged stops further hand-offs for that turn.
 
+When safeguards stop a reply partway, the flag keeps what the model was doing: its thinking, what it had written and
+the step it was starting (**What it was doing when it was stopped**). It's incomplete, so it's there for you only: no
+model is sent it. The flag also offers **Edit your message and try again** (add context: which device, that it's
+yours and in scope, what you want to learn) and **Try again as it was**.
+
+To continue with another model, the flag offers **Claude Code, signed in as you, on** a model you pick (after
+Claude Code on Opus 5.5 is flagged, it suggests Opus 5), or any model with a key. Claude Code runs on your Claude
+sign-in, where your Cyber Verification Program status applies; API models run on your API key's organization, which
+may not have it, so they can decline what Claude Code allows.
+
+## Editing a message
+
+Hover over any of your messages and click the pencil to change it and send it again. The chat carries on from that
+message; everything after it is folded into a **Before your edit** record that stays in the chat but no model sees
+again. The Timeline records the edit. With Claude Code as the lead, it starts a new session with the chat so far as
+background.
+
 ## Claude Code as the lead
 
 With the coding agents installed and Claude Code signed in, pick **Claude Code (your sign-in)**: the whole chat runs
 through Claude Code with your own Claude account. Its session carries on between turns; turns other models had in
 the chat are passed to it as a transcript.
 
-The model box next to it picks Claude Code's model: `claude-opus-5-5`, `claude-opus-5`, `claude-sonnet-5-5` or
-`claude-haiku-5-5` for that exact version, or `opus`, `sonnet` and `haiku` for Claude Code's newest of each. You can
+The model box next to it picks Claude Code's model: `claude-opus-5-5`, `claude-opus-5`, `claude-opus-4-8`,
+`claude-sonnet-5-5` or `claude-haiku-5-5` for that exact version, or `opus`, `sonnet` and `haiku` for Claude Code's newest of each. You can
 also type any other model name your plan has. Changing it mid-chat carries on in the same session.
 
 ## Hand-offs to chats that aren't connected
