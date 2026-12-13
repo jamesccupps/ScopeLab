@@ -204,6 +204,10 @@ t = last_text(m)
 check("after an edit Claude Code starts a new session with the chat so far", "resumed=none" in t and "earlier_turns_passed=True" in t)
 check("a Claude Code turn on the user's sign-in is marked as their plan, not charged",
       any((x.get("usage") or {}).get("via") == "plan" for x in m if x["role"] == "assistant"))
+turn(cc, "SESSIONCHECK three")
+costs = [x["usage"].get("cost_usd") for x in call(f"/chats/{cc}")["messages"]
+         if x["role"] == "assistant" and isinstance(x.get("usage"), dict) and x["usage"].get("session")]
+check("each Claude Code turn shows its own cost, not the session's running total", len(costs) >= 2 and costs[-1] == 0.25)
 
 # 6f. Claude Code flagged on one model: the user can continue with Claude Code on another (same session, new model)
 cf = call("/chats/new", {"provider": "claude-code", "model": "claude-opus-5-5", "tools": ["findings"]})["id"]
@@ -226,6 +230,18 @@ check("Jan gets reasoning_effort medium by default", effort_sent(None) == {"reas
 check("Jan gets low when the chat picks low", effort_sent("low") == {"reasoning_effort": "low"})
 check("Jan gets xhigh when the chat picks high (xhigh)", effort_sent("xhigh") == {"reasoning_effort": "xhigh"})
 check("a Claude-only level (max) means medium for Jan", effort_sent("max") == {"reasoning_effort": "medium"})
+# 6g. llama.cpp's server: thinking levels from the model's own template (Qwen4 has no medium), window from /props
+def lcpp_sent(level):
+    c = call("/chats/new", {"provider": "llamacpp", "model": "mock-local", "tools": ["findings"], **({"effort": level} if level is not None else {})})["id"]
+    turn(c, "TOOLS")
+    return c, json.loads(sh("tail -1 /tmp/mock_local.jsonl")).get("kwargs")
+lc, kw = lcpp_sent(None)
+check("llama.cpp: a Qwen4 template gets high by default (it has no medium)", kw == {"reasoning_effort": "high"})
+check("llama.cpp: low stays low", lcpp_sent("low")[1] == {"reasoning_effort": "low"})
+check("llama.cpp: high (xhigh) stays xhigh", lcpp_sent("xhigh")[1] == {"reasoning_effort": "xhigh"})
+win = sh("cd /app && PYTHONPATH=/app python -c \"import asyncio, context; print(asyncio.run(context.window('llamacpp', 'mock-local')))\"")
+check("llama.cpp: the window comes from the server", "(20480, \"llama.cpp's server\")" in win)
+
 call(f"/chats/{cid}/settings", {"effort": "low"})
 turn(cid, "TOOLS")
 check("changing the chat's thinking level takes effect", json.loads(sh("tail -1 /tmp/mock_local.jsonl")).get("kwargs") == {"reasoning_effort": "low"})

@@ -3,6 +3,7 @@
 # database) with mock models and services inside it, a workbench with no network and its package proxy. It never
 # touches a real lab: its own containers, volumes, network and a temporary workspace (tests/integration/.work).
 #   stack.sh           (re)start it          stack.sh --down    remove it
+# LLAMACPP_URL points the console's llama.cpp provider at a real server (default: the mock).
 # PARTS_ENV overrides the optional parts the console sees (default: agents and Ghidra on, a worker and a sandbox key).
 # DEMO=1 starts the screenshot demo instead of the test mocks: demo/mock_kali.py (as Kali) and demo/mock_ollama_demo.py
 # (as Ollama), with a made-up camera in scope (tests/integration/demo/demo.sh drives it).
@@ -50,7 +51,7 @@ docker run -d --name $N -p 127.0.0.1:3091:3091 -e SCOPELAB_CONSOLE_PORT=3091 \
   -v "$WORKH/scope:/etc/seclab" -v "$ROOTH/context:/etc/seclab-context:ro" -v "$WORKH/fakejan:/run/seclab/jan:ro" \
   -e SCOPELAB_CONSOLE_KEY="$KEY" -e SCOPELAB_TOKEN_CONSOLE=x3 -e SCOPELAB_TOKEN_CHAT=x4 -e SCOPELAB_TOKEN_CLAUDE=x2 -e SCOPELAB_TOKEN_LIBRECHAT=x1 \
   -e SCOPELAB_JAN_URL=http://127.0.0.1:1339/v1 -e SCOPELAB_GROQ_URL=http://127.0.0.1:1340/v1 \
-  -e SCOPELAB_OLLAMA_URL=http://127.0.0.1:1341/v1 -e SCOPELAB_HARDWARE_FILE=/tmp/hw.json \
+  -e SCOPELAB_OLLAMA_URL=http://127.0.0.1:1341/v1 -e SCOPELAB_LLAMACPP_URL=${LLAMACPP_URL:-http://127.0.0.1:1339/v1} -e SCOPELAB_HARDWARE_FILE=/tmp/hw.json \
   -e SCOPELAB_LAN_WORKER=127.0.0.2 -e SCOPELAB_AGENTS_URL=http://127.0.0.1:8107 ${DEMO:+-e SCOPELAB_KALI_URL=http://127.0.0.1:8199} \
   ${PARTS_ENV--e SCOPELAB_PROFILES=agents,ghidra -e SCOPELAB_SANDBOX_KEY=/etc/hostname -e SCOPELAB_HOST_DIR=C:\\ScopeLab-test} \
   scopelab-console:test >/dev/null || exit 1

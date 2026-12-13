@@ -98,6 +98,10 @@ def base_env() -> dict:
         # The user's rule: a flagged request is never re-sent to another model by itself; the console suggests, the
         # user picks. This turns Claude Code's own refusal fallback off.
         "CLAUDE_CODE_NO_MODEL_FALLBACK": "1",
+        # How long Claude Code waits for one lab tool call. Kali holds a call up to 100 s before handing back a job id,
+        # Ghidra's analysis and sandbox runs take minutes; Claude Code's own limit was shorter, so long Kali calls
+        # failed with "The operation timed out." while they kept running. Same 15 minutes Antigravity gets.
+        "MCP_TOOL_TIMEOUT": "900000",
     }
 
 

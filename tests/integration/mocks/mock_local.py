@@ -28,7 +28,12 @@ class H(BaseHTTPRequestHandler):
         self.wfile.flush()
 
     def do_GET(self):
-        b = json.dumps({"data": [{"id": "mock-local"}]}).encode()
+        if self.path.startswith("/props"):  # as llama.cpp's server: its window and a Qwen4-style template
+            b = json.dumps({"default_generation_settings": {"n_ctx": 20480},
+                            "chat_template": "{%- if reasoning_effort is not none and reasoning_effort not in "
+                                             "('xhigh', 'high', 'low', 'off') -%}{{ raise_exception('bad') }}{%- endif -%}"}).encode()
+        else:
+            b = json.dumps({"data": [{"id": "mock-local"}]}).encode()
         self.send_response(200)
         self.send_header("Content-Type", "application/json")
         self.send_header("Content-Length", str(len(b)))

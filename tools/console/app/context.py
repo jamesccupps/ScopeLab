@@ -96,6 +96,23 @@ async def _ollama_ctx(model: str) -> int | None:
     return None
 
 
+async def _llamacpp_ctx(model: str) -> int | None:
+    """The window llama.cpp's server gives each conversation (its -c, split over its slots)."""
+    import providers
+    hit = providers._LLAMACPP_PROPS.get(model)
+    props = hit[1] if hit else {}
+    if not props:  # several models on one server: its model list says each one's window without loading it
+        ctx = await providers.llamacpp_ctx_arg(model)
+        if ctx:
+            return ctx
+        props = await providers.llamacpp_props(model)
+    gen = props.get("default_generation_settings") or {}
+    for v in (gen.get("n_ctx"), props.get("n_ctx")):
+        if isinstance(v, int) and v > 0:
+            return v
+    return None
+
+
 async def _openrouter_ctx(model: str) -> int | None:
     global _or_cache
     if time.time() - _or_cache[0] > 86400:
@@ -121,6 +138,10 @@ async def window(provider: str, model: str) -> tuple[int, str]:
         if ctx:
             return ctx, "Jan's settings"
         return 16384, "default (Jan's settings not readable)"
+    if provider == "llamacpp":  # the server says what it was started with; that beats anything learned before
+        ctx = await _llamacpp_ctx(model)
+        if ctx:
+            return ctx, "llama.cpp's server"
     if learned:
         return learned[0], "learned from an error"
     if provider == "ollama":
@@ -134,6 +155,8 @@ async def window(provider: str, model: str) -> tuple[int, str]:
         ctx = await _openrouter_ctx(model)
         if ctx:
             return ctx, "OpenRouter"
+    if provider == "llamacpp":
+        return 8192, "default (llama.cpp's server not readable)"
     return CLOUD_DEFAULT.get(provider, 128_000), "default for the provider"
 
 
@@ -290,7 +313,7 @@ async def summarize(provider: str, model: str, prev: str, rows: list, win: int, 
         user += "\n\nWrite the updated summary of everything above."
         if len(pieces) > 1:
             await emit({"type": "notice", "text": f"Compacting: summarizing part {n} of {len(pieces)}..."})
-        extra = {"chat_template_kwargs": {"enable_thinking": False}} if provider in ("jan", "ollama") else None
+        extra = {"chat_template_kwargs": {"enable_thinking": False}} if provider in ("jan", "ollama", "llamacpp") else None
         try:
             turn = await providers.stream_openai(provider, model, SUMMARIZER, [{"role": "user", "content": user}], [], quiet,
                                                  extra=extra, guard=True)

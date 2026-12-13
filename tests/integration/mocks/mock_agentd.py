@@ -50,6 +50,7 @@ class H(BaseHTTPRequestHandler):
             return
         new_sid = sid or "sess-" + uuid.uuid4().hex[:8]
         send({"type": "session", "id": new_sid})
+        COST[new_sid] = round(COST.get(new_sid, 0.0) + 0.25, 2)  # Claude Code's cost is the session's total so far
         if "FLAGME" in task:
             send({"type": "text", "text": "Checking the project first."})
             send({"type": "tool_call", "id": "toolu_mock1", "name": "mcp__scopelab-findings__project_current", "args": {}})
@@ -64,10 +65,11 @@ class H(BaseHTTPRequestHandler):
         if "SESSIONCHECK" in task:
             passed = "Earlier in this console chat" in task
             send({"type": "text", "text": f"resumed={sid or 'none'} earlier_turns_passed={passed} chars={len(task)}"})
-            send({"type": "final", "text": "", "is_error": False, "subtype": "success", "cost_usd": 0.0, "turns": 1})
+            send({"type": "final", "text": "", "is_error": False, "subtype": "success", "cost_usd": COST[new_sid], "turns": 1})
             return
         send({"type": "text", "text": "OK from mock Claude Code."})
         send({"type": "final", "text": "OK from mock Claude Code.", "is_error": False, "subtype": "success", "cost_usd": 0.0, "turns": 1})
 
 
+COST: dict = {}
 ThreadingHTTPServer(("0.0.0.0", 8107), H).serve_forever()

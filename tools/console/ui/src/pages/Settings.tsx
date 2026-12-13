@@ -42,7 +42,9 @@ function ProviderCard({ p, onChanged }: { p: any; onChanged: () => void }) {
       </div>
       <div className="card-body col">
         {p.local ? (
-          <div className="small muted">{p.id === "ollama" ? "Uses Ollama on this PC (port 11434). Ollama has to be running." : "Uses Jan's Local API Server on this PC (port 1337). Jan has to be running for these models to answer."}</div>
+          <div className="small muted">{p.id === "ollama" ? "Uses Ollama on this PC (port 11434). Ollama has to be running."
+            : p.id === "llamacpp" ? "Uses llama.cpp's own server (llama-server) on this PC (port 8080), for models Ollama and Jan can't run yet. Start it with the model you want; it serves that one model (docs/models.md)."
+            : "Uses Jan's Local API Server on this PC (port 1337). Jan has to be running for these models to answer."}</div>
         ) : (
           <div className="row">
             <input className="input mono" type="password" autoComplete="off" placeholder={p.has_key ? "Paste a new key to replace it" : "Paste the API key"} value={key} onChange={(e) => setKey(e.target.value)} />

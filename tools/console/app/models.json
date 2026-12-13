@@ -1,5 +1,5 @@
 {
-  "updated": "2026-12-12",
+  "updated": "2026-12-13",
   "about": "Local models ScopeLab recommends, by graphics memory. Each tier names three picks: an everyday model, an unrestricted one (its refusals removed by its maker) and a security-tuned one. Sizes are the download (what Ollama stores). 'ollama' is what Ollama downloads: a library tag, or hf.co/<repo>:<quant> for a GGUF on Hugging Face. Checked against the registries on the date above.",
   "headroom_gb": 1.5,
   "context_note": "ollama_context: the context window (tokens) the installer gives Ollama for this tier (OLLAMA_CONTEXT_LENGTH). Ollama's own default (4K) is smaller than the lab's instructions and tools.",
@@ -115,5 +115,96 @@
     "standard": {"label": "Everyday", "about": "A general model from its maker, with its usual safety training: the best default for planning, tool use, code and writing."},
     "unrestricted": {"label": "Unrestricted", "about": "The same kind of model with its refusals removed by a community maker (\"abliterated\" or \"uncensored\"). It answers things the original declines. Use it for your own authorized work: ScopeLab's scope check, firewall and audit log apply to every tool it calls, exactly as for any other model."},
     "security": {"label": "Security-tuned", "about": "Trained further on security material (exploits, CVEs, threat intel, tool output). Better at security vocabulary and steps; usually weaker at general tasks than the everyday pick."}
+  },
+  "llamacpp": {
+    "about": "Newer models that Ollama and Jan can't run yet, through llama.cpp's own server (Local (llama.cpp) in a chat). Each is a mixture of experts: 35B in all, 3B at work per word, so it runs on a 12 GB card with the rest in normal memory, and its second part (an n-gram table) is read from the disk as needed. Tested with llama.cpp b13171 on an RTX 3060 12 GB with 32 GB of memory, at a 32K window.",
+    "tested_on": "RTX 3060 12 GB, 32 GB memory, llama.cpp b13171 (CUDA 13.5), Windows 11",
+    "release": "https://github.com/ggml-org/llama.cpp/releases",
+    "models": {
+      "qwen4-35b-a3b": {
+        "name": "Qwen4 35B-A3B (unsloth UD-IQ4_XS)",
+        "kind": "standard",
+        "params": "35B (3B active)",
+        "license": "Apache 2.0",
+        "source": "https://huggingface.co/unsloth/Qwen4-35B-A3B-GGUF",
+        "files": [
+          {
+            "repo": "unsloth/Qwen4-35B-A3B-GGUF",
+            "path": "UD-IQ4_XS/Qwen4-35B-A3B-UD-IQ4_XS-00001-of-00002.gguf",
+            "bytes": 20516282464
+          },
+          {
+            "repo": "unsloth/Qwen4-35B-A3B-GGUF",
+            "path": "UD-IQ4_XS/Qwen4-35B-A3B-UD-IQ4_XS-00002-of-00002.gguf",
+            "bytes": 11520258240
+          }
+        ],
+        "min_vram_gb": 12,
+        "min_ram_gb": 32,
+        "measured": "about 40 words a second; tool calls work",
+        "notes": "Alibaba's Qwen4 with its usual safety training: the quickest of the three here.",
+        "size_gb": 32.04
+      },
+      "qwen4-35b-a3b-uncensored": {
+        "name": "Qwen4 35B-A3B Uncensored (AtomicChat AD-IQ3_S)",
+        "kind": "unrestricted",
+        "params": "35B (3B active)",
+        "license": "Apache 2.0",
+        "source": "https://huggingface.co/AtomicChat/Qwen4-35B-A3B-Uncensored-GGUF",
+        "files": [
+          {
+            "repo": "AtomicChat/Qwen4-35B-A3B-Uncensored-GGUF",
+            "path": "Qwen4-35B-A3B-Uncensored-AD-IQ3_S-00001-of-00002.gguf",
+            "bytes": 19568091424
+          },
+          {
+            "repo": "AtomicChat/Qwen4-35B-A3B-Uncensored-GGUF",
+            "path": "Qwen4-35B-A3B-Uncensored-AD-IQ3_S-00002-of-00002.gguf",
+            "bytes": 11520258240
+          },
+          {
+            "repo": "AtomicChat/Qwen4-35B-A3B-Uncensored-GGUF",
+            "path": "Qwen4-35B-A3B-Uncensored-Repair-LoRA.gguf",
+            "bytes": 4006208,
+            "lora": true
+          }
+        ],
+        "min_vram_gb": 12,
+        "min_ram_gb": 32,
+        "measured": "about 32 words a second; tool calls work (workbench and findings test passed)",
+        "notes": "Refusals removed by its maker (none of 20 harmful prompts refused in their test). The small repair LoRA is their recommendation: shorter answers, slightly slower prompt reading. Its maker scored this IQ3_S size above their bigger IQ4_XS.",
+        "size_gb": 31.09
+      },
+      "qwen4-35b-a3b-cyber": {
+        "name": "Qwen4 35B-A3B Cyber (sergiogmn LoRA on unsloth UD-IQ4_XS)",
+        "kind": "security",
+        "params": "35B (3B active)",
+        "license": "Apache 2.0",
+        "source": "https://huggingface.co/sergiogmn/Qwen4-35B-A3B-Cyber-GGUF",
+        "files": [
+          {
+            "repo": "unsloth/Qwen4-35B-A3B-GGUF",
+            "path": "UD-IQ4_XS/Qwen4-35B-A3B-UD-IQ4_XS-00001-of-00002.gguf",
+            "bytes": 20516282464
+          },
+          {
+            "repo": "unsloth/Qwen4-35B-A3B-GGUF",
+            "path": "UD-IQ4_XS/Qwen4-35B-A3B-UD-IQ4_XS-00002-of-00002.gguf",
+            "bytes": 11520258240
+          },
+          {
+            "repo": "sergiogmn/Qwen4-35B-A3B-Cyber-GGUF",
+            "path": "Qwen4-35B-A3B-Cyber-LoRA.gguf",
+            "bytes": 74388064,
+            "lora": true
+          }
+        ],
+        "min_vram_gb": 12,
+        "min_ram_gb": 32,
+        "measured": "about 14 words a second (the LoRA is applied while it runs); tool calls work",
+        "notes": "Security-tuned, with fewer refusals on offensive-security work; its maker reports 91% on CyberMetric-500 and 99% on a tool-calling test. Uses the standard model's files plus a 74 MB LoRA, so with the standard model already here it's a small download. Its maker also offers merged files (no LoRA, likely as fast as the standard model): not tested here.",
+        "size_gb": 32.11
+      }
+    }
   }
 }

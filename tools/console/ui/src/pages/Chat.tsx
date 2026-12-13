@@ -713,10 +713,10 @@ function ModelPicker({ value, providers, onChange }: { value: any; providers: an
           {["low", "medium", "high", "xhigh", "max"].map((e) => <option key={e} value={e}>effort: {e}</option>)}
         </select>
       )}
-      {prov?.id === "jan" && (
+      {(prov?.id === "jan" || prov?.id === "llamacpp") && (
         <select className="select" style={{ width: 156 }} value={["low", "xhigh"].includes(value.effort) ? value.effort : "medium"}
           onChange={(e) => onChange({ effort: e.target.value })}
-          title="How long the local model thinks before each step (Qwen models; others ignore it). High makes it re-check everything and can go in circles for minutes.">
+          title="How long the local model thinks before each step (Qwen models; others ignore it). High makes it re-check everything and can go in circles for minutes. With llama.cpp, a level the model doesn't have becomes the nearest one it has.">
           <option value="low">thinking: low</option>
           <option value="medium">thinking: medium</option>
           <option value="xhigh">thinking: high</option>

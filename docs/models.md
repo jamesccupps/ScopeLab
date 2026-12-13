@@ -91,6 +91,65 @@ unrestricted and security-tuned pick above is on Hugging Face (the *Local models
 example `huihui-ai/Huihui-Qwen3.8-27B-abliterated-GGUF` or `HauhauCS/Gemma4-12B-QAT-Uncensored-HauhauCS-Balanced`.
 All of these are GGUF files, which is what Jan runs.
 
+### llama.cpp's own server, for models Ollama and Jan can't run yet
+
+Some models need a newer llama.cpp than Ollama and Jan ship, or come as a GGUF in several parts, which Ollama can't
+download. Qwen4 is one: Jan's engine is older than llama.cpp's Qwen4 support (3 December 2026), and the unrestricted
+build [`AtomicChat/Qwen4-35B-A3B-Uncensored-GGUF`](https://huggingface.co/AtomicChat/Qwen4-35B-A3B-Uncensored-GGUF)
+comes in two parts. Run models like that with llama.cpp's own server:
+
+1. Download llama.cpp for your computer from [its releases](https://github.com/ggml-org/llama.cpp/releases). Windows
+   with an NVIDIA card: the `cuda` zip and the matching `cudart` zip, unpacked into one folder.
+2. Download every part of the model into one folder (on Hugging Face: *Files and versions*).
+3. List your models in a file next to `llama-server`, `models.ini`. Start from
+   [`tools/llamacpp/models.example.ini`](../tools/llamacpp/models.example.ini): it has the three tested Qwen4 models
+   below. The **Local models** page lists them too, with each one's files and its lines for your folder. The
+   short form:
+
+   ```ini
+   [*]
+   jinja = true
+   ctx-size = 32768
+   parallel = 1
+   sleep-idle-seconds = 600
+
+   [qwen4-35b-a3b-uncensored]
+   model = D:/models/Qwen4-35B-A3B-Uncensored-AD-IQ3_S-00001-of-00002.gguf
+   ```
+
+   `model` is the first part; llama.cpp finds the others. A section can add `lora = <file>` for an adapter.
+4. Start the server with it: copy [`tools/llamacpp/start-llama-server.cmd`](../tools/llamacpp/start-llama-server.cmd)
+   (Windows) or [`start-llama-server.sh`](../tools/llamacpp/start-llama-server.sh) (Linux) next to `llama-server`
+   and run it, or type:
+
+   ```
+   llama-server --models-preset models.ini --models-max 1 --host 127.0.0.1 --port 8080
+   ```
+
+   It loads the model a chat asks for, one at a time, and splits it between the graphics card and normal memory by
+   itself. After `sleep-idle-seconds` without a request it unloads the model (the card and memory are free again);
+   the next question loads it back, which takes about 20 seconds. On Linux, use `--host 172.17.0.1` (Docker's
+   address for this computer, shown by `ip -4 addr show docker0`) so the lab's containers can reach it.
+5. In a chat, pick **Local (llama.cpp)** and the model. The console reads each model's context size and thinking
+   levels from the server. On another port or computer: `SCOPELAB_LLAMACPP_URL` in `.env`.
+
+The local engines share one graphics card, so before a chat's model runs the console asks the others to make room:
+llama.cpp's server and Ollama unload their models. Jan can't be asked to (its API has no unload, and it has no idle
+timeout), so eject Jan's model in Jan, or close Jan, when you're done with it.
+
+Tested picks (all three need a 12 GB card and 32 GB of memory; the files are on the *Local models* page):
+
+| Model | Kind | Download | Measured |
+|---|---|---:|---|
+| Qwen4 35B-A3B, `unsloth/Qwen4-35B-A3B-GGUF` UD-IQ4_XS | everyday | 32.0 GB | about 40 words a second |
+| Qwen4 35B-A3B Uncensored, `AtomicChat/Qwen4-35B-A3B-Uncensored-GGUF` AD-IQ3_S + repair LoRA | unrestricted | 31.1 GB | about 32 |
+| Qwen4 35B-A3B Cyber, the everyday files + `sergiogmn/Qwen4-35B-A3B-Cyber-GGUF`'s LoRA | security-tuned | +74 MB | about 14 |
+
+Measured on an RTX 3060 12 GB with 32 GB of memory, llama.cpp b13171, a 32K window. Only 3B of Qwen4's 35B work per
+word, which is why it's quick with most of it in normal memory. A LoRA applied at run time costs speed when it
+touches every expert (the Cyber one does). Qwen4's built-in draft (`spec-type = draft-mtp`) was slower on this card,
+so it's off unless you add it.
+
 ## Cloud models
 
 **Models & keys** takes an API key for: Anthropic (Claude), Google (Gemini), OpenAI, OpenRouter (hundreds of models,

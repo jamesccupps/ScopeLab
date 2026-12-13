@@ -81,3 +81,27 @@ def test_each_tier_gives_ollama_room_for_the_lab():
     sizes = [t["ollama_context"] for t in CAT["tiers"]]
     assert all(s >= 8192 for s in sizes), "the lab's instructions and tools alone take about 6K tokens"
     assert sizes == sorted(sizes)
+
+
+@pytest.mark.parametrize("mid", list(CAT.get("llamacpp", {}).get("models", {})))
+def test_llamacpp_models_are_complete(mid):
+    m = CAT["llamacpp"]["models"][mid]
+    for key in ("name", "kind", "params", "license", "source", "notes", "measured", "files", "min_vram_gb", "min_ram_gb"):
+        assert m.get(key), f"{mid} has no {key}"
+    assert m["kind"] in CAT["kinds"] and m["source"].startswith("https://huggingface.co/")
+    models = [f for f in m["files"] if not f.get("lora")]
+    assert models and models[0]["path"].endswith("-00001-of-00002.gguf") or len(models) == 1
+    assert all(f["path"].endswith(".gguf") and f["bytes"] > 1_000_000 and "/" in f["repo"] for f in m["files"])
+    assert abs(m["size_gb"] - sum(f["bytes"] for f in m["files"]) / 1e9) < 0.01
+
+
+def test_llamacpp_overview_gives_files_and_ini_lines():
+    import asyncio
+    lc = asyncio.run(lm.llamacpp_overview(CAT, {"model_vram_gb": 12, "ram_gb": 32}))
+    m = next(x for x in lc["models"] if x["id"] == "qwen4-35b-a3b-uncensored")
+    assert m["ini"][0] == "[qwen4-35b-a3b-uncensored]" and m["ini"][1].endswith("-00001-of-00002.gguf")
+    assert any(line.startswith("lora = <folder>/") for line in m["ini"])
+    assert all(f["url"].startswith("https://huggingface.co/AtomicChat/") for f in m["files"])
+    assert m["fit"] == "partly"
+    small = asyncio.run(lm.llamacpp_overview(CAT, {"model_vram_gb": 8, "ram_gb": 16}))
+    assert all(x["fit"] == "too big" for x in small["models"])

@@ -95,7 +95,7 @@ async def helper_models() -> list[str]:
     out: list[str] = []
     if await agents_status():
         out += [f"agent:{a}" for a in AGENTS]
-    for prov in ("jan", "ollama"):
+    for prov in ("jan", "ollama", "llamacpp"):
         try:
             out += [f"{prov}:{m}" for m in await providers.list_models(prov)]
         except Exception:
@@ -821,7 +821,21 @@ async def lead_turn(run, chat: dict) -> None:
         if isinstance((final or {}).get("cost_usd"), (int, float)):
             # Claude Code reports what the run would cost at API prices whichever way it signed in; "via" says which
             # paid for it: the user's Claude plan (no charge) or the Anthropic API key (charged)
-            usage = {"cost_usd": final["cost_usd"], "turns": final.get("turns"),
+            # Its figure is the whole session's so far (a resumed session keeps counting), so a turn's own cost is
+            # the difference from the session's total at the last turn.
+            total, sess, before = float(final["cost_usd"]), res["session"] or session, 0.0
+            if session and sess == session:
+                for (u,) in con.execute("SELECT usage FROM chat_messages WHERE chat_id=? AND provider='claude-code' AND "
+                                        "usage IS NOT NULL ORDER BY id DESC", (cid,)):
+                    try:
+                        pu = json.loads(u)
+                    except (TypeError, ValueError):
+                        continue
+                    if pu.get("session") == sess and isinstance(pu.get("session_cost_usd"), (int, float)):
+                        before = float(pu["session_cost_usd"])
+                        break
+            usage = {"cost_usd": round(total - before, 4) if total >= before else total, "session_cost_usd": total,
+                     "session": sess, "turns": final.get("turns"),
                      "via": "plan" if creds.get("claude_oauth_token") else "api"}
         if report:
             chatmod._save(con, cid, "assistant", "neutral", {"text": report, **({"reasoning": res["thinking"]} if res.get("thinking") else {}),

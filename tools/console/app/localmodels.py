@@ -82,6 +82,39 @@ def _same(a: str, b: str) -> bool:
     return norm(a) == norm(b)
 
 
+async def llamacpp_overview(cat: dict, hw: dict | None) -> dict:
+    """The catalog's llama.cpp models, what this computer's llama.cpp server already offers, and for each model the
+    files to download and the lines to add to the server's model list (models.ini)."""
+    sec = cat.get("llamacpp") or {}
+    base = providers.PROVIDERS["llamacpp"]["base"]
+    served: dict[str, str] = {}
+    reachable = False
+    try:
+        async with httpx.AsyncClient(timeout=3) as c:
+            data = (await c.get(base + "/models")).json().get("data", [])
+        reachable = True
+        for m in data:
+            st = m.get("status")
+            served[str(m.get("id"))] = st.get("value", "") if isinstance(st, dict) else "loaded"
+    except (httpx.HTTPError, ValueError, AttributeError):
+        pass
+    vram = float((hw or {}).get("model_vram_gb") or 0)
+    ram = float((hw or {}).get("ram_gb") or 0)
+    models = []
+    for mid, m in (sec.get("models") or {}).items():
+        files = [{"name": f["path"].rsplit("/", 1)[-1], "gb": round(f["bytes"] / 1e9, 2), "lora": bool(f.get("lora")),
+                  "size": f"{f['bytes'] / 1e9:.2f} GB" if f["bytes"] >= 1e8 else f"{max(1, round(f['bytes'] / 1e6))} MB",
+                  "url": f"https://huggingface.co/{f['repo']}/resolve/main/{f['path']}"} for f in m["files"]]
+        first = next(f["name"] for f in files if not f["lora"])
+        ini = [f"[{mid}]", f"model = <folder>/{first}"] + [f"lora = <folder>/{f['name']}" for f in files if f["lora"]]
+        fit_here = ("unknown" if not hw else
+                    "partly" if vram >= m["min_vram_gb"] and ram >= m["min_ram_gb"] else "too big")
+        models.append({"id": mid, **{k: v for k, v in m.items() if k != "files"}, "files": files, "ini": ini,
+                       "fit": fit_here, "on_server": served.get(mid)})
+    return {"about": sec.get("about", ""), "tested_on": sec.get("tested_on", ""), "release": sec.get("release", ""),
+            "reachable": reachable, "url": base.removesuffix("/v1"), "served": sorted(served), "models": models}
+
+
 async def overview() -> dict:
     cat = catalog()
     hw = hardware()
@@ -104,6 +137,7 @@ async def overview() -> dict:
         "ollama": {"reachable": ok, "version": version, "url": ollama_base(), "models": have,
                    "in_container": "//ollama:" in ollama_base()},
         "pulls": {k: _pull_view(k) for k in PULLS},
+        "llamacpp": await llamacpp_overview(cat, hw),
     }
 
 

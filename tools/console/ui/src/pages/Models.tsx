@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { CheckCircle2, Cpu, Download, ExternalLink, HardDrive, Loader2, Trash2 } from "lucide-react";
+import { CheckCircle2, Copy, Cpu, Download, ExternalLink, HardDrive, Loader2, Trash2 } from "lucide-react";
 import { api } from "../api";
 import { ErrorLine, Modal, PageHead, useData, useToast } from "../ui";
 
@@ -35,6 +35,78 @@ function PullButton({ m, onStart }: { m: any; onStart: (name: string) => void })
       </button>
       {p?.error && <div className="tiny" style={{ color: "var(--bad)", maxWidth: 260 }}>{p.error}</div>}
     </div>
+  );
+}
+
+/** Models that need llama.cpp's own server: the catalog's tested picks, whether this computer's server offers them,
+ *  and for each the files and the lines for the server's models.ini (with the folder the user types). */
+function LlamaCppModels({ lc, kinds }: { lc: any; kinds: any }) {
+  const toast = useToast();
+  const [folder, setFolder] = useState(() => localStorage.getItem("seclab.llamacpp-folder") || "C:/models");
+  const [open, setOpen] = useState<string | null>(null);
+  if (!lc?.models?.length) return null;
+  const lines = (m: any) => m.ini.map((l: string) => l.replace("<folder>", folder.replace(/[\\/]+$/, ""))).join("\n");
+  const copy = async (text: string) => {
+    try { await navigator.clipboard.writeText(text); toast("Copied."); } catch { toast("Couldn't copy: select the text instead.", "error"); }
+  };
+  return (
+    <>
+      <div className="section-title mt">Newer models through llama.cpp</div>
+      <div className="card">
+        <div className="card-body col small">
+          <div className="muted">{lc.about}</div>
+          <div>
+            {lc.reachable
+              ? <span className="pill ok"><CheckCircle2 size={12} /> llama.cpp's server is running ({lc.served.length} {lc.served.length === 1 ? "model" : "models"})</span>
+              : <span className="pill">llama.cpp's server isn't running</span>}
+            <span className="faint"> at <span className="mono">{lc.url}</span>. </span>
+            <a href="https://github.com/jamesccupps/ScopeLab/blob/main/docs/models.md#llamacpps-own-server-for-models-ollama-and-jan-cant-run-yet" target="_blank" rel="noreferrer">How to set it up <ExternalLink size={11} /></a>
+            {" · "}<a href={lc.release} target="_blank" rel="noreferrer">llama.cpp downloads <ExternalLink size={11} /></a>
+          </div>
+        </div>
+        <div className="table-wrap">
+          <table className="t">
+            <thead><tr><th>Model</th><th>Kind</th><th>Size</th><th>Tested</th><th>Here</th><th></th></tr></thead>
+            <tbody>
+              {lc.models.map((m: any) => (
+                <tr key={m.id}>
+                  <td><div>{m.name}</div><div className="tiny faint">{m.notes}</div></td>
+                  <td className="small">{kinds[m.kind]?.label}</td>
+                  <td className="small nowrap">{m.size_gb.toFixed(1)} GB</td>
+                  <td className="small">{m.measured}</td>
+                  <td><FitPill fit={m.fit} /></td>
+                  <td style={{ textAlign: "right" }}>
+                    {m.on_server
+                      ? <span className="pill ok"><CheckCircle2 size={12} /> on your server</span>
+                      : <button className="btn" onClick={() => setOpen(open === m.id ? null : m.id)}>{open === m.id ? "Hide" : "Set up"}</button>}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+        {open && (() => {
+          const m = lc.models.find((x: any) => x.id === open);
+          return (
+            <div className="card-body col small">
+              <div><b>1.</b> Download these files into one folder (your browser saves them; the parts belong together):</div>
+              {m.files.map((f: any) => (
+                <div key={f.name} className="row">
+                  <a className="mono ellipsis grow" href={f.url} target="_blank" rel="noreferrer">{f.name}</a>
+                  <span className="faint nowrap">{f.size}{f.lora ? " (LoRA)" : ""}</span>
+                </div>
+              ))}
+              <div className="row"><b>2.</b> That folder: <input className="input mono grow" value={folder}
+                onChange={(e) => { setFolder(e.target.value); localStorage.setItem("seclab.llamacpp-folder", e.target.value); }} /></div>
+              <div><b>3.</b> Add these lines to your llama.cpp server's <span className="mono">models.ini</span>, then restart the server:</div>
+              <pre className="mono tiny" style={{ margin: 0 }}>{lines(m)}</pre>
+              <div><button className="btn sm" onClick={() => copy(lines(m))}><Copy size={12} /> Copy</button></div>
+            </div>
+          );
+        })()}
+        <div className="card-body tiny faint">Tested on {lc.tested_on}. Speeds are words (tokens) per second while answering; yours depend on your card and memory.</div>
+      </div>
+    </>
   );
 }
 
@@ -76,7 +148,7 @@ export default function Models() {
   const o = data.ollama;
   return (
     <>
-      <PageHead title="Local models" sub="Models that run on this computer through Ollama: private, free, no account. Picked for this computer's graphics card." />
+      <PageHead title="Local models" sub="Models that run on this computer through Ollama (or llama.cpp's own server, for the newest): private, free, no account. Picked for this computer's graphics card." />
       <ErrorLine error={error} />
 
       <div className="grid g2">
@@ -154,6 +226,8 @@ export default function Models() {
         </div>
         <div className="card-body tiny faint">Catalog checked on {data.catalog_date}; sizes are the download. Updates to the list come with ScopeLab updates.</div>
       </div>
+
+      <LlamaCppModels lc={data.llamacpp} kinds={data.kinds} />
 
       <div className="grid g2 mt">
         <div className="card">

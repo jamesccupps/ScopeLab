@@ -51,8 +51,8 @@ without one, use a cloud model with your own API key.
   request and output a click away. Findings, assets and evidence are recorded as it goes.
 - **Local models, picked for your hardware.** The installer and the *Local models* page read your graphics card and
   recommend three models that fit it: an everyday one, an unrestricted one (refusals removed by its maker) and a
-  security-tuned one. One click downloads any of them. Jan's models work too. [More](docs/models.md) ·
-  [Unrestricted models](#unrestricted-models)
+  security-tuned one. One click downloads any of them. Jan's models work too, and llama.cpp's own server for the
+  newest ones. [More](docs/models.md) · [Unrestricted models](#unrestricted-models)
 - **Cloud models too:** Claude, Gemini, OpenAI, OpenRouter, xAI, DeepSeek, Mistral and Groq with your own keys
   (stored encrypted), and Claude Code, Gemini CLI or Antigravity CLI signed in with your own accounts.
 - **Models working together.** A strong lead model can hand legwork to local models or to coding agents; a small

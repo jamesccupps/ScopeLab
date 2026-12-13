@@ -41,6 +41,10 @@ PROVIDERS: dict[str, dict] = {
             "base": os.environ.get("SCOPELAB_JAN_URL", "http://host.docker.internal:1337/v1"), "local": True},
     "ollama": {"label": "Local (Ollama)", "kind": "openai", "needs_key": False,
                "base": os.environ.get("SCOPELAB_OLLAMA_URL", "http://host.docker.internal:11434/v1"), "local": True},
+    # llama.cpp's own server (llama-server), for models Jan's and Ollama's engines can't run yet: a new architecture
+    # (Qwen4 needs llama.cpp from 3 Dec 2026 on) or a GGUF in several parts (Ollama can't pull those).
+    "llamacpp": {"label": "Local (llama.cpp)", "kind": "openai", "needs_key": False,
+                 "base": os.environ.get("SCOPELAB_LLAMACPP_URL", "http://host.docker.internal:8080/v1"), "local": True},
     # Claude Code in the agents container as the chat's lead, signed in as the user (their Claude plan and its CVP),
     # or on the Anthropic key when no sign-in is saved. Full model names pick the version; Claude Code's short names
     # (opus, sonnet, haiku) mean its newest of each. Any other name your plan has can be typed in.
@@ -358,14 +362,97 @@ def jan_effort(effort: str) -> str:
     return effort if effort in JAN_EFFORTS else "medium"
 
 
+# llama.cpp's server runs whatever model it was started with, or several (router mode: one address, each model loaded
+# when a chat asks for it and put to sleep when idle). Each model's chat template has its own thinking levels: Qwen3.8's
+# take low | medium | xhigh, Qwen4's xhigh | high | low | off (and stop with an error on any other value). So the
+# console reads the template from the server (/props) and sends only a level that template names: the chat's low or
+# xhigh, else medium, else high (Qwen4's own default). A template without levels gets none.
+_LLAMACPP_PROPS: dict[str, tuple[float, dict]] = {}
+
+
+async def llamacpp_props(model: str = "", wait: float = 5) -> dict:
+    """The server's /props (n_ctx, chat_template), cached for ten minutes. {} when it can't be read. In router mode,
+    asking about a model that isn't loaded loads it: a caller about to use the model passes a longer wait."""
+    hit = _LLAMACPP_PROPS.get(model)
+    if hit and time.time() - hit[0] < 600:
+        return hit[1]
+    base = PROVIDERS["llamacpp"]["base"].removesuffix("/v1")
+    try:
+        async with httpx.AsyncClient(timeout=httpx.Timeout(wait, connect=5)) as c:
+            r = await c.get(base + "/props", params={"model": model} if model else None)
+            props = r.json() if r.status_code == 200 else {}
+    except (httpx.HTTPError, ValueError):
+        props = {}
+    if isinstance(props, dict) and props:
+        _LLAMACPP_PROPS[model] = (time.time(), props)
+        return props
+    return {}
+
+
+def ctx_from_args(args) -> int | None:
+    """The --ctx-size (-c) in a model's launch arguments, as router mode lists them."""
+    args = [str(a) for a in (args or [])]
+    for i, a in enumerate(args[:-1]):
+        if a in ("--ctx-size", "-c") and args[i + 1].isdigit() and int(args[i + 1]) > 0:
+            return int(args[i + 1])
+    return None
+
+
+async def llamacpp_ctx_arg(model: str) -> int | None:
+    """The window a router-mode server starts this model with, read from its model list (loads nothing)."""
+    try:
+        async with httpx.AsyncClient(timeout=5) as c:
+            data = (await c.get(PROVIDERS["llamacpp"]["base"] + "/models")).json().get("data", [])
+    except (httpx.HTTPError, ValueError, AttributeError):
+        return None
+    for m in data:
+        if isinstance(m, dict) and m.get("id") == model and isinstance(m.get("status"), dict):
+            return ctx_from_args(m["status"].get("args"))
+    return None
+
+
+def template_effort(template: str, effort: str) -> str | None:
+    if "reasoning_effort" not in (template or ""):
+        return None
+    named = set(re.findall(r"""['"](off|low|medium|high|xhigh)['"]""", template))
+    for level in ((effort,) if effort in ("low", "xhigh") else ()) + ("medium", "high"):
+        if level in named:
+            return level
+    return None
+
+
+async def free_llamacpp_gpu(emit: Emit | None = None) -> None:
+    """Before a Jan or Ollama model runs, ask llama.cpp's server to unload the models it holds (router mode has an
+    unload command; a server started with one model has none and keeps it, so nothing happens there)."""
+    p = PROVIDERS["llamacpp"]
+    base = p["base"].removesuffix("/v1")
+    try:
+        async with httpx.AsyncClient(timeout=httpx.Timeout(60, connect=3)) as c:
+            data = (await c.get(p["base"] + "/models")).json().get("data", [])
+            for m in data:
+                st = m.get("status") if isinstance(m, dict) else None
+                if isinstance(st, dict) and st.get("value") in ("loaded", "loading", "sleeping"):
+                    r = await c.post(base + "/models/unload", json={"model": m["id"]})
+                    if r.status_code == 200 and emit and st.get("value") != "sleeping":
+                        await emit({"type": "notice", "text": f"Unloaded {m['id']} from llama.cpp's server to make room on the GPU."})
+    except (httpx.HTTPError, ValueError, AttributeError, KeyError):
+        pass  # no llama.cpp server running: nothing to free
+
+
 async def stream_openai(provider: str, model: str, system: str, messages: list[dict], tools: list[dict],
                         emit: Emit, extra: dict | None = None, guard: bool = True, effort: str = "") -> Turn:
+    # One graphics card, three local engines: each makes room before it runs (Jan can't be asked to unload).
     if provider == "jan":
         if JAN_LOCK.locked():
             await emit({"type": "notice", "text": "Waiting for another chat's Jan request to finish (one local model at a time)."})
         async with JAN_LOCK:
             await free_ollama_gpu(emit)
+            await free_llamacpp_gpu(emit)
             return await _stream_openai(provider, model, system, messages, tools, emit, extra, guard, effort)
+    if provider == "ollama":
+        await free_llamacpp_gpu(emit)
+    elif provider == "llamacpp":
+        await free_ollama_gpu(emit)
     return await _stream_openai(provider, model, system, messages, tools, emit, extra, guard, effort)
 
 
@@ -376,7 +463,7 @@ async def _stream_openai(provider: str, model: str, system: str, messages: list[
     if p["needs_key"] and not key:
         raise ProviderError(f"No {p['label']} key saved. Add it under Models & keys.")
     body: dict = {"model": model, "messages": [{"role": "system", "content": system}] + messages, "stream": True}
-    if provider in ("jan", "ollama", "openai", "openrouter", "groq", "deepseek", "xai"):
+    if provider in ("jan", "ollama", "llamacpp", "openai", "openrouter", "groq", "deepseek", "xai"):
         body["stream_options"] = {"include_usage": True}  # token counts in the last chunk
     if tools:
         body["tools"] = [{"type": "function", "function": {"name": t["name"], "description": t["description"][:1000],
@@ -388,7 +475,15 @@ async def _stream_openai(provider: str, model: str, system: str, messages: list[
         if kw.get("enable_thinking", True):
             kw.setdefault("reasoning_effort", jan_effort(effort))
         body["chat_template_kwargs"] = kw
-    headers = {"Authorization": f"Bearer {key}"} if key else {}
+    if provider == "llamacpp":
+        kw = dict(body.get("chat_template_kwargs") or {})
+        if kw.get("enable_thinking", True) and "reasoning_effort" not in kw:
+            level = template_effort((await llamacpp_props(model, wait=300)).get("chat_template", ""), effort)
+            if level:
+                kw["reasoning_effort"] = level
+        if kw:
+            body["chat_template_kwargs"] = kw
+    headers ={"Authorization": f"Bearer {key}"} if key else {}
     watch = LoopGuard(LOCAL_THINK_CHARS if p.get("local") else 0) if guard else None
     progress = ArgProgress(emit)
     text, reasoning, refusal_text = [], [], []

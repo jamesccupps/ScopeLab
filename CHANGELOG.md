@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+- **Local (llama.cpp)**: chats can use llama.cpp's own server (llama-server, port 8080) for models Ollama and Jan
+  can't run yet, such as Qwen4 or GGUFs in several parts, including several models on one server that load when a
+  chat asks and unload when idle. The console reads each model's context size, and sends only thinking levels the
+  model's template has (Qwen4 has no *medium*). [How](docs/models.md#llamacpps-own-server-for-models-ollama-and-jan-cant-run-yet)
+- **Local models page: newer models through llama.cpp**: three tested Qwen4 picks (everyday, unrestricted, security-
+  tuned) with their files, measured speed, whether your llama.cpp server has them, and their `models.ini` lines.
+  `tools/llamacpp/` has an example `models.ini` and start scripts for Windows and Linux.
+- **Local engines make room for each other**: before a chat's local model runs, the console asks llama.cpp's server
+  and Ollama to unload theirs (Jan can't be asked; eject its model in Jan).
 - **Helper menu**: chats with Helpers or Tools through helpers on get a menu in the header to pick who does the
   hand-offs (Claude Code with your sign-in, on its default model or on Opus 5.5, Opus 5 or Sonnet 5.5; an API
   model; a local model). The console sends every hand-off to the pick; if it isn't ready, nothing is handed off.
